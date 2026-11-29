@@ -1102,6 +1102,63 @@ describe("menus du clic droit", () => {
     assert.match(log[log.length - 1], /mélange sa bibliothèque/);
   });
 
+  test("filtres de la bibliothèque : plusieurs types à la fois, décocher d'un clic, nom du proxy", async () => {
+    const { t } = await seated();
+    // toute la main retourne dans la bibliothèque : le tirage ne joue plus sur le test
+    for (const id of myZone(t, "hand"))
+      await t.act({
+        type: "move",
+        cid: id,
+        to: { pid: t.run("myId"), zone: "library" },
+      });
+    const lib = myZone(t, "library"),
+      tl = (id) => t.run(`S.cards["${id}"].tl`).toLowerCase();
+    t.run("openViewer({ pid: myId, zone: 'library', search: true })");
+    await t.painted();
+    const shown = () => t.$$("#vgrid .cell .card").map((e) => e.dataset.cid);
+    const pill = (ty) => t.$(`#vtypes [data-type="${ty}"]`);
+    assert.equal(shown().length, lib.length);
+    assert.ok(pill("").classList.contains("on"));
+    pill("land").click();
+    const lands = lib.filter((id) => /land/.test(tl(id)));
+    assert.deepEqual(shown().sort(), lands.slice().sort());
+    assert.ok(!pill("").classList.contains("on"));
+    pill("artifact").click();
+    const both = lib.filter((id) => /land|artifact/.test(tl(id)));
+    assert.ok(both.length > lands.length);
+    assert.deepEqual(shown().sort(), both.slice().sort());
+    assert.ok(pill("land").classList.contains("on"));
+    assert.ok(pill("artifact").classList.contains("on"));
+    // un second clic décoche
+    pill("land").click();
+    assert.deepEqual(
+      shown().sort(),
+      lib.filter((id) => /artifact/.test(tl(id))).sort(),
+    );
+    pill("artifact").click();
+    assert.equal(shown().length, lib.length);
+    assert.ok(pill("").classList.contains("on"));
+    // nom du fichier proxy, sans tenir compte des accents
+    const sol = lib.find((id) => t.run(`S.cards["${id}"].name`) === "Sol Ring");
+    assert.equal(t.run(`S.cards["${sol}"].pn`), "sol");
+    t.run(`S.cards["${sol}"].pn = "Épée du soleil"`);
+    const f = t.$("#vfilter");
+    f.value = "epee";
+    f.dispatchEvent(new t.window.Event("input"));
+    assert.deepEqual(shown(), [sol]);
+  });
+
+  test("disposition : côte à côte par défaut, empilée au choix, réglage mémorisé", async () => {
+    const { t } = await seated();
+    assert.ok(t.document.body.classList.contains("side"));
+    t.$("#blayout").click();
+    assert.ok(!t.document.body.classList.contains("side"));
+    assert.equal(t.run("store('cmdtable-layout')"), "rows");
+    t.$("#blayout").click();
+    assert.ok(t.document.body.classList.contains("side"));
+    assert.equal(t.run("store('cmdtable-layout')"), null);
+  });
+
   test("carte sur le champ de bataille : engager, marqueurs, jeton, déplacements", async () => {
     const { t } = await seated();
     const id = myZone(t, "hand")[0];

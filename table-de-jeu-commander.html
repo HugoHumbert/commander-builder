@@ -219,6 +219,20 @@
         min-height: 0;
         display: grid;
       }
+      /* disposition côte à côte : adversaires à gauche (empilés), mon plateau à droite,
+         la main sur toute la largeur */
+      body.side #table {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+      }
+      body.side #opps {
+        grid-auto-flow: row;
+        grid-auto-rows: minmax(0, 1fr);
+        grid-auto-columns: auto;
+      }
+      body.side #handbar {
+        grid-column: 1 / -1;
+      }
 
       /* Plateau d'un joueur */
       .board {
@@ -655,7 +669,7 @@
           sans-serif;
         font-variant-numeric: tabular-nums;
         background: #000d;
-        color: var(--gold);
+        color: #f4efe6;
         border: 1px solid #c9a45c88;
         border-radius: 5px;
         box-shadow: 0 1px 4px #000a;
@@ -665,13 +679,12 @@
       .card .lbl ~ .ptb {
         bottom: calc(max(8px, var(--cw) / 10) * 1.25 + 5px);
       }
-      .ptb.up {
-        color: #8be39a;
-        border-color: #8be39a88;
-      }
-      .ptb.down {
-        color: #ff7b89;
-        border-color: #ff7b8988;
+      /* blanc : valeurs imprimées ; doré : modifiées (marqueurs, bonus, équipement…) */
+      .ptb.up,
+      .ptb.down,
+      .ptb.mix {
+        color: #ffcf4d;
+        border-color: #ffcf4dcc;
       }
       /* pas une créature pour l'instant (vaisseau sous son seuil, véhicule non piloté) */
       .ptb.off {
@@ -785,10 +798,6 @@
       #modal .disc .card {
         position: relative;
       }
-      .ptb.mix {
-        color: #9fd0ff;
-        border-color: #9fd0ff88;
-      }
       .card .ctrs {
         position: absolute;
         left: 2px;
@@ -817,6 +826,10 @@
         z-index: 999;
         rotate: none !important;
         transition: none !important;
+      }
+      /* une carte engagée reste engagée pendant qu'on la déplace */
+      .ghost.tapped {
+        rotate: 90deg !important;
       }
       #marquee {
         position: fixed;
@@ -1639,6 +1652,7 @@
         box-shadow: inset 0 0 0 1px var(--gold);
       }
       #bhelp,
+      #blayout,
       #btrim,
       #bsound {
         width: 34px;
@@ -1896,6 +1910,15 @@
         box-shadow:
           inset 0 1px 0 #ffffff22,
           0 1px 4px #000c;
+      }
+      /* aperçu agrandi : le badge F/E laisse lire le texte de la carte en dessous */
+      #preview .ptb {
+        background: linear-gradient(#2a1f1488, #0d090688) !important;
+        box-shadow: none;
+        opacity: 0.62;
+        text-shadow:
+          0 0 3px #000,
+          0 1px 2px #000;
       }
       /* onde d'impact */
       .impact {
@@ -2236,6 +2259,28 @@
         <path d="M9.5 1.5v1.4M14.5 1.5v1.4M9.5 21.1v1.4M14.5 21.1v1.4" />
       </symbol>
       <symbol
+        id="i-rows"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linejoin="round"
+      >
+        <rect x="3.5" y="4" width="17" height="6.5" rx="1.4" />
+        <rect x="3.5" y="13.5" width="17" height="6.5" rx="1.4" />
+      </symbol>
+      <symbol
+        id="i-cols"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linejoin="round"
+      >
+        <rect x="3.5" y="4" width="7.5" height="16" rx="1.4" />
+        <rect x="13" y="4" width="7.5" height="16" rx="1.4" />
+      </symbol>
+      <symbol
         id="i-mute"
         viewBox="0 0 24 24"
         fill="none"
@@ -2461,6 +2506,7 @@
             +
           </button></span
         >
+        <button id="blayout"></button>
         <button
           id="btrim"
           title="Images proxy : rogner les fonds perdus (format découpé)"
@@ -2627,6 +2673,8 @@
             pt: d.pt || "",
             pt2: d.pt2 != null ? String(d.pt2).slice(0, 20) : null,
             name2: String(d.name2 || "").slice(0, 150),
+            // nom du fichier proxy (recto, verso) : sert aux recherches
+            pn: String(d.pn || "").slice(0, 200),
             foil: !!d.foil,
             mv: +d.mv || 0,
             eqb: String(d.eqb || "").slice(0, 12),
@@ -3976,6 +4024,21 @@
         if (ks.length && !isHost && hostConn && hostConn.open)
           hostConn.send({ t: "need", ks: ks });
       }
+      // disposition des plateaux : côte à côte (par défaut) ou empilés (adversaires en haut)
+      let side = store("cmdtable-layout") !== "rows";
+      function setLayout(on) {
+        side = !!on;
+        store("cmdtable-layout", side ? null : "rows");
+        document.body.classList.toggle("side", side);
+        const b = $("#blayout");
+        if (!b) return;
+        // l'icône montre la disposition qu'on obtient en cliquant
+        b.replaceChildren(ico(side ? "rows" : "cols"));
+        b.title = side
+          ? "Disposition : côte à côte (clic : plateaux l'un au-dessus de l'autre)"
+          : "Disposition : l'un au-dessus de l'autre (clic : plateaux côte à côte)";
+        b.setAttribute("aria-label", b.title);
+      }
       let trim = store("cmdtable-trim") === true;
       function setTrim(on) {
         trim = !!on;
@@ -4170,6 +4233,17 @@
         },
       };
       // État d'une image proxy : none | url | data | file | perm (dossier à réautoriser) | noroot (dossier inconnu) | missing
+      // nom lisible d'une image proxy : « lib:Proxys/Sekiro/Lame de la Mort.png » → « Lame de la Mort »
+      function proxyName(ref, res) {
+        let s = (res && res.file && res.file.name) || "";
+        if (!s && ref && !/^(data|p):/i.test(ref)) {
+          s = String(ref).split(/[?#]/)[0].split("/").pop();
+          try {
+            s = decodeURIComponent(s);
+          } catch (e) {}
+        }
+        return s.replace(/\.[a-z0-9]{2,5}$/i, "").trim();
+      }
       async function resolveCustom(ref) {
         if (!ref) return { st: "none" };
         if (/^data:/.test(ref)) return { st: "data", url: ref };
@@ -5000,7 +5074,7 @@
           c.pt && !noPt ? h("span", {}, c.pt) : null,
         );
       }
-      // Pastille force / endurance d'une carte du champ de bataille (vert : bonus, rouge : malus).
+      // Pastille force / endurance d'une carte du champ de bataille (blanc : imprimée, doré : modifiée).
       function ptBadge(c) {
         if (c.zone !== "battlefield" || c.faceDown) return null;
         const v = Core.ptOf(c, S);
@@ -6220,18 +6294,21 @@
           const r = drag.el.getBoundingClientRect();
           drag.w = drag.el.offsetWidth || r.width;
           drag.hh = drag.el.offsetHeight || r.height;
+          // point saisi, mesuré depuis le centre : une carte engagée tourne autour de son centre,
+          // le fantôme (engagé lui aussi) reste donc sous le curseur au même endroit
+          const big = Math.max(drag.w, drag.hh);
           drag.ox = clampN(
             e.clientX - (r.left + r.width / 2) + drag.w / 2,
-            0,
-            drag.w,
+            (drag.w - big) / 2,
+            (drag.w + big) / 2,
           );
           drag.oy = clampN(
             e.clientY - (r.top + r.height / 2) + drag.hh / 2,
-            0,
-            drag.hh,
+            (drag.hh - big) / 2,
+            (drag.hh + big) / 2,
           );
           const g = drag.el.cloneNode(true);
-          g.classList.remove("tapped", "sel", "top");
+          g.classList.remove("sel", "top");
           g.classList.add("ghost");
           g.style.width = drag.w + "px";
           g.style.setProperty("--cw", drag.w + "px");
@@ -7998,6 +8075,12 @@
         hidePreview();
         if (f) f();
       }
+      // recherche sans casse ni accents : « epee » trouve « Épée »
+      const norm = (s) =>
+        String(s || "")
+          .normalize("NFD")
+          .replace(/[̀-ͯ]/g, "")
+          .toLowerCase();
       const TYPES = [
         ["", "Tout"],
         ["land", "Terrains"],
@@ -8017,14 +8100,16 @@
           return (tl.indexOf("basic") >= 0 && isLand(c)) || BASICS.test(c.name);
         return tl.split(" // ")[0].indexOf(t) >= 0;
       }
-      // v : { pid, zone, n (N cartes du dessus), search (tuteur : mélange à la fermeture), type, filter }
+      // v : { pid, zone, n (N cartes du dessus), search (tuteur : mélange à la fermeture),
+      //       type (type présélectionné), types (types cochés : une carte d'un des types), filter }
       function openViewer(v) {
         const p = S.players[v.pid];
         if (!p) return;
         const mine = v.pid === myId;
-        v.type = v.type || "";
+        v.types = new Set(v.type ? [v.type] : []);
         const body = [],
           pills = h("div", { class: "rowf", id: "vtypes" });
+        // « Tout » vide la sélection ; un type se coche ou se décoche, plusieurs à la fois
         const drawPills = () =>
           pills.replaceChildren.apply(
             pills,
@@ -8032,10 +8117,17 @@
               h(
                 "button",
                 {
-                  class: "pill" + (v.type === t[0] ? " on" : ""),
+                  class:
+                    "pill" +
+                    ((t[0] ? v.types.has(t[0]) : !v.types.size) ? " on" : ""),
                   "data-type": t[0],
+                  "aria-pressed": String(
+                    t[0] ? v.types.has(t[0]) : !v.types.size,
+                  ),
                   onclick: () => {
-                    v.type = t[0];
+                    if (!t[0]) v.types.clear();
+                    else if (v.types.has(t[0])) v.types.delete(t[0]);
+                    else v.types.add(t[0]);
                     drawPills();
                     fillViewer(v);
                   },
@@ -8052,9 +8144,9 @@
               { class: "rowf" },
               h("input", {
                 id: "vfilter",
-                placeholder: "Filtrer par nom ou type…",
+                placeholder: "Filtrer par nom, nom du proxy ou type…",
                 oninput: (e) => {
-                  v.filter = e.target.value.toLowerCase();
+                  v.filter = norm(e.target.value.trim());
                   fillViewer(v);
                 },
               }),
@@ -8116,12 +8208,14 @@
         g.replaceChildren();
         ids.forEach((id) => {
           const c = S.cards[id];
+          const types = v.types || new Set();
           if (
             !c ||
-            !isType(c, v.type) ||
+            (types.size && !Array.from(types).some((t) => isType(c, t))) ||
             (f &&
-              (c.name + " " + c.label + " " + c.tl).toLowerCase().indexOf(f) <
-                0)
+              norm([c.name, c.name2, c.label, c.tl, c.pn].join(" ")).indexOf(
+                f,
+              ) < 0)
           )
             return;
           const mv = (zone, pos, t, tip) =>
@@ -9044,6 +9138,12 @@
                 // verso : proxy perso du verso, sinon l'image Scryfall
                 img2: en.final2 || en.img2,
                 name2: en.name2,
+                pn: [
+                  proxyName(en.custom, en.res),
+                  proxyName(en.custom2, en.res2),
+                ]
+                  .filter(Boolean)
+                  .join(" // "),
                 label: en.final ? "" : en.variant,
                 tl: en.tl,
                 pt: en.pt,
@@ -9250,6 +9350,11 @@
       };
       $("#bend").onclick = openEnd;
       setTrim(trim);
+      setLayout(side);
+      $("#blayout").onclick = () => {
+        setLayout(!side);
+        render();
+      };
       $("#btrim").onclick = () => setTrim(!trim);
       $("#bsound").onclick = () => {
         muted = !muted;

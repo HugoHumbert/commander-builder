@@ -1896,7 +1896,17 @@
             const r = await fetch(u);
             if (r.ok) {
               const j = await r.json();
-              const c = j.data ? j.data[0] : j;
+              let c = j.data ? j.data[0] : j;
+              // impression dans une autre langue (recherche multilingue) : on prend l'anglaise
+              if (c && c.lang && c.lang !== "en") {
+                try {
+                  const r2 = await fetch(
+                    "https://api.scryfall.com/cards/named?exact=" +
+                      encodeURIComponent(c.name),
+                  );
+                  if (r2.ok) c = await r2.json();
+                } catch (e) {}
+              }
               if (c) {
                 cache[normName(c.name)] = c;
                 return c;
@@ -1915,21 +1925,40 @@
           frData[k] = null;
           return null;
         }
+        const frOf = (fc) => ({
+          img:
+            (fc.image_uris && (fc.image_uris.normal || fc.image_uris.large)) ||
+            (fc.card_faces &&
+              fc.card_faces[0].image_uris &&
+              fc.card_faces[0].image_uris.normal) ||
+            null,
+          name:
+            fc.printed_name ||
+            (fc.card_faces &&
+              fc.card_faces
+                .map((f) => f.printed_name)
+                .filter(Boolean)
+                .join(" // ")) ||
+            null,
+        });
+        // 1) la même impression en français
         try {
           const r = await fetch(
             `https://api.scryfall.com/cards/${c.set}/${c.collector_number}/fr`,
           );
+          if (r.ok) return (frData[k] = frOf(await r.json()));
+        } catch (e) {}
+        // 2) sinon (édition jamais imprimée en français : decks Commander, Secret Lair,
+        //    promos…), la plus récente impression française de la carte
+        try {
+          const r = await fetch(
+            "https://api.scryfall.com/cards/search?unique=prints&order=released&dir=desc&q=" +
+              encodeURIComponent('!"' + c.name + '" lang:fr'),
+          );
           if (r.ok) {
-            const fc = await r.json();
-            const im =
-              (fc.image_uris &&
-                (fc.image_uris.normal || fc.image_uris.large)) ||
-              (fc.card_faces &&
-                fc.card_faces[0].image_uris &&
-                fc.card_faces[0].image_uris.normal) ||
-              null;
-            frData[k] = { img: im, name: fc.printed_name || null };
-            return frData[k];
+            const j = await r.json();
+            const fc = (j.data || []).find((x) => x.lang === "fr");
+            if (fc) return (frData[k] = frOf(fc));
           }
         } catch (e) {}
         frData[k] = null;
@@ -2550,11 +2579,12 @@
           b.value.data.slice(0, 14).forEach((c) => {
             const n = c.name.split(" //")[0].trim();
             const k = normName(n);
+            // la recherche multilingue renvoie aussi des impressions espagnoles, allemandes… :
+            // seul un nom imprimé en français sert de nom alternatif, et seule une impression
+            // anglaise sert de référence (image, données)
             const fr =
-              c.printed_name && c.lang && c.lang !== "en"
-                ? c.printed_name
-                : null;
-            cache[k] = cache[k] || c;
+              c.printed_name && c.lang === "fr" ? c.printed_name : null;
+            if (c.lang === "en" || !c.lang) cache[k] = cache[k] || c;
             if (!seen.has(k)) {
               seen.add(k);
               out.push({ name: n, alt: fr });
