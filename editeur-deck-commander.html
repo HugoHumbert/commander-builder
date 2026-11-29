@@ -1917,6 +1917,53 @@
         }
         return null;
       }
+      /* Noms et images FR : gardés dans le navigateur (seulement les réponses trouvées), et
+         chargés en arrière-plan pour tout le deck actif, pas seulement au survol. */
+      const FR_KEY = "mtg-cmdr-fr";
+      try {
+        Object.assign(frData, JSON.parse(localStorage.getItem(FR_KEY) || "{}"));
+      } catch (e) {}
+      function saveFr() {
+        const o = {};
+        for (const k in frData) if (frData[k]) o[k] = frData[k];
+        try {
+          localStorage.setItem(FR_KEY, JSON.stringify(o));
+        } catch (e) {}
+      }
+      // redessine sans couper une saisie en cours dans la liste
+      function softRender() {
+        const a = document.activeElement;
+        if (
+          a &&
+          a.closest &&
+          a.closest("#list") &&
+          /INPUT|SELECT/.test(a.tagName)
+        )
+          return void setTimeout(softRender, 800);
+        render();
+      }
+      let frBusy = false;
+      async function hydrateFr() {
+        if (lang !== "fr" || frBusy) return;
+        frBusy = true;
+        try {
+          let found = 0;
+          // une carte à la fois, en relisant le deck : les cartes ajoutées entre-temps suivent
+          for (;;) {
+            if (lang !== "fr") break;
+            const it = active().cards.find(
+              (x) => frData[normName(x.name)] === undefined && cardOf(x.name),
+            );
+            if (!it) break;
+            if (await resolveFr(it.name)) found++;
+            if (found && found % 12 === 0) softRender();
+            await sleep(80); // rythme conseillé par Scryfall
+          }
+          if (found) softRender();
+        } finally {
+          frBusy = false;
+        }
+      }
       async function resolveFr(name) {
         const k = normName(name);
         if (frData[k] !== undefined) return frData[k];
@@ -1946,7 +1993,11 @@
           const r = await fetch(
             `https://api.scryfall.com/cards/${c.set}/${c.collector_number}/fr`,
           );
-          if (r.ok) return (frData[k] = frOf(await r.json()));
+          if (r.ok) {
+            frData[k] = frOf(await r.json());
+            saveFr();
+            return frData[k];
+          }
         } catch (e) {}
         // 2) sinon (édition jamais imprimée en français : decks Commander, Secret Lair,
         //    promos…), la plus récente impression française de la carte
@@ -1958,7 +2009,11 @@
           if (r.ok) {
             const j = await r.json();
             const fc = (j.data || []).find((x) => x.lang === "fr");
-            if (fc) return (frData[k] = frOf(fc));
+            if (fc) {
+              frData[k] = frOf(fc);
+              saveFr();
+              return frData[k];
+            }
           }
         } catch (e) {}
         frData[k] = null;
@@ -2659,6 +2714,7 @@
         }
         render();
         saveAll();
+        hydrateFr();
       }
 
       /* ================= filtre ================= */
@@ -3970,6 +4026,7 @@
         lang = b.dataset.l;
         render();
         saveAll();
+        hydrateFr();
       });
 
       /* ================= init ================= */
@@ -3990,6 +4047,7 @@
           $("#status").innerHTML = esc(t("scryfallDown"));
         } else $("#status").style.display = "none";
         render();
+        hydrateFr();
       }
       (async function init() {
         const saved = await loadAll();

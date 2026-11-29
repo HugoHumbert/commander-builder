@@ -2,7 +2,7 @@
 // des impressions espagnoles, allemandes… qui ne doivent servir ni de référence ni de nom FR.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { openApp } = require("./helpers");
+const { openApp, deckState } = require("./helpers");
 const { CARDS } = require("./fixtures/cards");
 
 const SOL = CARDS.find((c) => c.name === "Sol Ring");
@@ -47,6 +47,19 @@ test("autocomplétion : une impression espagnole ne devient ni le nom FR ni la r
   // aucune impression étrangère gardée en cache comme carte de référence
   const c = app.run("cardOf('Sol Ring')");
   assert.ok(!c || !c.lang || c.lang === "en");
+  app.close();
+});
+
+test("deck déjà en mémoire : les noms FR se chargent seuls (sans survol) et sont gardés en cache", async () => {
+  const app = await openApp({
+    setup: withPrints,
+    stored: deckState([{ name: "Sol Ring" }]),
+  });
+  await app.waitFor(() => app.row("Anneau solaire"), {
+    msg: "nom FR dans la liste",
+  });
+  const saved = JSON.parse(app.window.localStorage.getItem("mtg-cmdr-fr"));
+  assert.equal(saved["sol ring"].name, "Anneau solaire");
   app.close();
 });
 
