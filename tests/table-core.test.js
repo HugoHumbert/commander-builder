@@ -414,6 +414,38 @@ describe("force et endurance", () => {
     assert.equal(Core.ptOf(c).txt, "2/2");
   });
 
+  test("fixer la force / endurance remplace la valeur imprimée, marqueurs et bonus en plus (CR 613.4b)", () => {
+    const { s, c } = onField();
+    act(s, "p1", { type: "counter", cid: c.id, k: "+1/+1", d: 1 });
+    act(s, "p1", { type: "fixpt", cids: [c.id], p: 0, t: 1 });
+    assert.deepEqual(c.fix, { p: 0, t: 1, eot: false });
+    assert.equal(Core.ptOf(c).txt, "1/2");
+    assert.equal(Core.ptOf(c).fixed, true);
+    assert.match(lastLog(s), /fixe la force \/ endurance de .* à 0\/1\./);
+    // une carte sans force imprimée (ou à *) peut aussi recevoir une valeur fixe
+    c.pt = "*/*";
+    c.counters = {};
+    assert.equal(Core.ptOf(c).txt, "0/1");
+    assert.equal(Core.ptOf(c).star, false);
+    act(s, "p1", { type: "fixpt", cids: [c.id], reset: true });
+    assert.equal(c.fix, null);
+    assert.match(lastLog(s), /rend sa force \/ endurance imprimée/);
+  });
+
+  test("une valeur fixée jusqu'à la fin du tour disparaît au tour suivant ; toute valeur fixée part hors du champ", () => {
+    const { s, c } = onField();
+    act(s, "p1", { type: "fixpt", cid: c.id, p: 7, t: 7, eot: true });
+    assert.equal(Core.ptOf(c).txt, "7/7");
+    assert.match(lastLog(s), /7\/7 jusqu'à la fin du tour/);
+    act(s, "p1", { type: "turn" });
+    assert.equal(Core.ptOf(c).txt, "2/2");
+    act(s, "p1", { type: "fixpt", cid: c.id, p: 4, t: 4 });
+    act(s, "p1", { type: "turn" });
+    assert.equal(Core.ptOf(c).txt, "4/4", "une valeur permanente reste");
+    act(s, "p1", { type: "move", cid: c.id, to: { pid: "p1", zone: "hand" } });
+    assert.equal(c.fix, null);
+  });
+
   test("valeurs non numériques, cartes sans force et autre face", () => {
     const { s, c } = onField();
     c.pt = "*/1+*";

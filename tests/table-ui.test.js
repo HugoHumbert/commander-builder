@@ -487,6 +487,103 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     assert.equal(t.run(`S.cards["${b}"].att`), j);
   });
 
+  test("régression : équiper affiche le nom de proxy (variante) plutôt que le nom de la vraie carte", async () => {
+    const t = await open({
+      editor: editorDeck([
+        {
+          name: JUDITH,
+          cmd: true,
+          variant: "Dame Papillon",
+          proxyImg: "https://ex.test/judith.png",
+        },
+        {
+          name: "Bonesplitter",
+          variant: "Fendoir",
+          proxyImg: "https://ex.test/bone.png",
+        },
+        { name: "Mountain", qty: 20 },
+      ]),
+    });
+    await t.host();
+    await t.pickEditorDeck("Rakdos");
+    await t.play();
+    const me = t.run("myId");
+    const id = (n) => cardsNamed(t, n)[0].id;
+    for (const [n, x] of [
+      [JUDITH, 20],
+      ["Bonesplitter", 50],
+    ])
+      await t.act({
+        type: "move",
+        cid: id(n),
+        to: { pid: me, zone: "battlefield" },
+        x,
+        y: 40,
+      });
+    await t.act({ type: "attach", cid: id("Bonesplitter"), to: id(JUDITH) });
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /équipe Fendoir sur Dame Papillon\./,
+    );
+    t.run(
+      `showPreview(document.querySelector('.bf .card[data-cid="${id(JUDITH)}"]'))`,
+    );
+    assert.match(t.$("#preview .pmods").textContent, /Équipement Fendoir/);
+    t.run(
+      `showPreview(document.querySelector('.bf .card[data-cid="${id("Bonesplitter")}"]'))`,
+    );
+    assert.match(
+      t.$("#preview .pmods").textContent,
+      /Attachée à\s*Dame Papillon/,
+    );
+    await t.act({ type: "attach", cid: id("Bonesplitter"), to: null });
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /détache Fendoir de Dame Papillon\./,
+    );
+    // tout le journal parle des cartes par leur nom de proxy
+    await t.act({ type: "reveal", cids: [id("Bonesplitter")] });
+    await t.act({
+      type: "move",
+      cid: id("Bonesplitter"),
+      to: { pid: me, zone: "graveyard" },
+    });
+    const log = t.run("S.log.map((l) => l.m).join('\\n')");
+    assert.match(log, /déplace Dame Papillon : zone de commandement/);
+    assert.match(log, /révèle Fendoir/);
+    assert.match(log, /Fendoir : champ de bataille → cimetière/);
+    assert.doesNotMatch(log, /Bonesplitter|Judith/);
+    // une carte sans nom de proxy garde son vrai nom
+    const m = cardsNamed(t, "Mountain")[0].id;
+    await t.act({
+      type: "move",
+      cid: m,
+      to: { pid: me, zone: "battlefield" },
+      x: 70,
+      y: 40,
+    });
+    assert.match(t.run("S.log[S.log.length - 1].m"), /Mountain/);
+  });
+
+  test("régression : l'aperçu d'une carte du champ de bataille survit à l'action d'un autre joueur", async () => {
+    const { t, put } = await rules();
+    const j = await put(JUDITH, 20);
+    t.run(`(() => {
+      const el = document.querySelector('.bf .card[data-cid="${j}"]');
+      hover = el;
+      showPreview(el);
+      // la souris est toujours sur la carte (jsdom ne calcule ni :hover ni les positions)
+      document.elementFromPoint = () =>
+        document.querySelector('.bf .card[data-cid="${j}"]');
+    })()`);
+    assert.equal(t.$("#preview").style.display, "block");
+    // un autre joueur agit : la table est reconstruite sans que la souris bouge
+    t.run(`act({ type: "life", pid: myId, d: -1 })`);
+    await t.painted();
+    assert.equal(t.$("#preview").style.display, "block", "aperçu fermé");
+    assert.equal(t.run("hover.isConnected && hover.dataset.cid"), j);
+  });
+
   test("régression : l'aperçu d'une carte de la main survit à un nouveau rendu de la table", async () => {
     const { t } = await rules();
     const id = t.run(`(() => {
@@ -575,6 +672,41 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     await t.painted();
     assert.equal(el(l).querySelector(".ptb").textContent, "6/6");
     assert.ok(!el(l).querySelector(".ptb").classList.contains("star"));
+  });
+
+  test("clic droit → fixer la force / endurance d'une créature à une valeur absolue", async () => {
+    const { t, put, el } = await rules();
+    const j = await put(JUDITH, 30);
+    const badge = () => el(j).querySelector(".ptb");
+    const imp = badge().textContent;
+    t.rightClick(el(j));
+    t.clickMenu("Fixer la force / endurance…");
+    assert.match(t.$("#ask").textContent, /remplace la valeur imprimée/);
+    // pré-rempli avec la valeur imprimée
+    assert.equal(t.$("#askp").value + "/" + t.$("#askt").value, imp);
+    t.$("#askp").value = "0";
+    t.$("#askt").value = "1";
+    t.$("#askok").click();
+    await new Promise((r) => setTimeout(r, 15));
+    await t.painted();
+    assert.equal(badge().textContent, "0/1");
+    assert.equal(badge().className, "ptb fix", "doré : valeur modifiée");
+    t.run(`showPreview(document.querySelector('.bf .card[data-cid="${j}"]'))`);
+    assert.match(t.$("#preview .pmods").textContent, /Fixée\s*0\/1/);
+    assert.match(t.$("#preview .pmods").textContent, /Imprimée\s*\d+\/\d+/);
+    // marqueur en plus, puis retour à l'imprimée
+    t.rightClick(el(j));
+    t.clickMenu("+1/+1 : ajouter");
+    await t.painted();
+    assert.equal(badge().textContent, "1/2");
+    t.rightClick(el(j));
+    t.clickMenu("Rendre la force / endurance imprimée");
+    await t.painted();
+    t.rightClick(el(j));
+    assert.ok(!t.menu().includes("Rendre la force / endurance imprimée"));
+    t.run("closeMenu()");
+    const [p, tt] = imp.split("/").map(Number);
+    assert.equal(badge().textContent, p + 1 + "/" + (tt + 1));
   });
 
   test("clic droit sur le champ de bataille : +1/+1 à toutes mes créatures d'un coup", async () => {
@@ -995,6 +1127,7 @@ describe("sons", () => {
       "up",
       "down",
       "turn",
+      "myturn",
       "ping",
       "end",
       "pipe",
@@ -1019,6 +1152,21 @@ describe("sons", () => {
       started.shuffle > 30,
       "le mélange crépite (une source par carte)",
     );
+  });
+
+  test("le début de son propre tour a un son à lui, différent du tour des autres", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    const gid = guest.run("myId");
+    for (const t of [host, guest])
+      t.run("window.played = []; sfx = (n) => played.push(n)");
+    host.run("act({ type: 'turn' })");
+    await waitFor(() => guest.run("S.turn") === gid, { msg: "tour de Bob" });
+    assert.deepEqual(guest.run("played"), ["myturn"], "Bob : c'est son tour");
+    assert.deepEqual(host.run("played"), ["turn"], "Alice : tour d'un autre");
+    assert.ok(host.run("typeof SOUNDS.myturn") === "function");
   });
 
   test("easter egg : le tuyau métallique résonne à chaque action une fois activé dans l'aide", async () => {
@@ -1855,5 +2003,144 @@ describe("tour suivant", () => {
     await waitFor(() => guest.run("S.turn") === gid);
     key(guest);
     await waitFor(() => host.run("S.turn") === hostId, { msg: "tour rendu" });
+  });
+});
+
+describe("main des adversaires et curseurs", () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  /** hôte (Alice) et deux invités (Bob, Carol) installés */
+  async function threeSeats() {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const bob = await guestOf(hub, code);
+    const carol = await open({ hub, editor: DECK, ...proxyFolder() });
+    await carol.join(code, "Carol");
+    await carol.pickEditorDeck("Rakdos");
+    await carol.play();
+    await waitFor(() => host.run("S.order.length") === 3);
+    await waitFor(() => bob.run("S.order.length") === 3);
+    await waitFor(() => carol.run("S.order.length") === 3);
+    return { host, bob, carol };
+  }
+  const move = (t, sel) =>
+    t.run(
+      `document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 5, clientY: 5 }))`,
+    );
+  const curOf = (t, name) =>
+    t
+      .$$(".rcur")
+      .find((e) => !e.hidden && e.querySelector("span").textContent === name);
+  const fanOf = (t, name) =>
+    t
+      .$$("#opps .board")
+      .find((b) => b.querySelector(".pname").textContent.startsWith(name))
+      .querySelector(".handchip");
+
+  test("la main d'un adversaire est un éventail de dos de cartes, avec leur nombre", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    await host.painted();
+    const chip = host.$("#opps .handchip");
+    assert.equal(chip.querySelectorAll(".ofan .ob").length, 7);
+    assert.equal(chip.querySelector("b").textContent, "7");
+    assert.equal(chip.title, "7 cartes en main");
+    // l'invité pioche : l'éventail suit
+    await guest.act({ type: "draw", pid: guest.run("myId"), n: 2 });
+    await waitFor(() => host.$$("#opps .handchip .ofan .ob").length === 9, {
+      msg: "9 dos de cartes",
+    });
+  });
+
+  test("chacun voit le curseur des autres, posé sur la même carte, relayé par l'hôte", async () => {
+    const { host, bob, carol } = await threeSeats();
+    const cid = host.run("me().zones.library[0]");
+    await host.act({
+      type: "move",
+      cid,
+      to: { pid: host.run("myId"), zone: "battlefield" },
+      x: 20,
+      y: 20,
+    });
+    await waitFor(() => bob.$(`#opps .bf .card[data-cid="${cid}"]`));
+    move(bob, `#opps .bf .card[data-cid="${cid}"]`);
+    await waitFor(() => curOf(host, "Bob") && curOf(carol, "Bob"), {
+      msg: "curseur de Bob chez Alice et Carol",
+    });
+    assert.deepEqual(carol.run(`curs[${JSON.stringify(bob.run("myId"))}]`), {
+      a: "data-cid",
+      v: cid,
+      fx: 1,
+      fy: 1,
+    });
+    assert.ok(!curOf(bob, "Bob"), "pas de curseur pour soi-même");
+    // la souris quitte la fenêtre : le curseur disparaît chez les autres
+    bob.run(
+      `document.documentElement.dispatchEvent(new MouseEvent("mouseleave"))`,
+    );
+    await waitFor(() => !curOf(carol, "Bob"), { msg: "curseur caché" });
+  });
+
+  test("la carte survolée dans sa main se soulève dans l'éventail vu par les autres", async () => {
+    const { host, bob, carol } = await threeSeats();
+    await sleep(60);
+    bob.run(
+      `handLift = me().zones.hand[2]; curMove(0, 0, document.querySelector("#handbar"))`,
+    );
+    await waitFor(() => fanOf(carol, "Bob").querySelector(".ob.lift"), {
+      msg: "carte soulevée chez Carol",
+    });
+    const obs = [...fanOf(carol, "Bob").querySelectorAll(".ofan .ob")];
+    assert.equal(
+      obs.findIndex((e) => e.classList.contains("lift")),
+      2,
+    );
+    assert.ok(curOf(carol, "Bob"));
+    assert.ok(fanOf(host, "Bob").querySelector(".ob.lift"));
+    // un nouveau rendu garde la carte soulevée
+    await host.act({ type: "life", pid: host.run("myId"), d: -1 });
+    await waitFor(
+      () =>
+        carol.run(
+          "S.players[" + JSON.stringify(host.run("myId")) + "].life",
+        ) === 39,
+    );
+    await carol.painted();
+    assert.ok(fanOf(carol, "Bob").querySelector(".ob.lift"));
+  });
+
+  test("l'hôte attribue le curseur à la connexion, pas au joueur annoncé, et refuse un message invalide", async () => {
+    const { host, bob, carol } = await threeSeats();
+    const aliceId = host.run("myId"),
+      bobId = bob.run("myId");
+    bob.run(
+      `hostConn.send({ t: "cur", p: ${JSON.stringify(aliceId)}, z: { a: "data-head", v: ${JSON.stringify(aliceId)}, fx: 0.5, fy: 0.5 } })`,
+    );
+    await waitFor(() => curOf(carol, "Bob"), { msg: "curseur de Bob" });
+    assert.ok(!curOf(carol, "Alice"));
+    assert.equal(host.run(`curs[${JSON.stringify(bobId)}].a`), "data-head");
+    // attribut hors liste : refusé, rien ne s'affiche
+    bob.run(
+      `hostConn.send({ t: "cur", z: { a: "onclick", v: "x", fx: 0, fy: 0 } })`,
+    );
+    await waitFor(() => !curOf(carol, "Bob"), { msg: "message refusé" });
+    assert.equal(host.run(`curs[${JSON.stringify(bobId)}]`), null);
+  });
+
+  test("on peut masquer les curseurs des autres dans l'aide", async () => {
+    const { host, bob, carol } = await threeSeats();
+    move(bob, `#opps [data-head="${host.run("myId")}"]`);
+    await waitFor(() => curOf(carol, "Bob"));
+    carol.run("openHelp()");
+    const box = carol.$("#showcur");
+    assert.equal(box.checked, true);
+    box.checked = false;
+    box.dispatchEvent(new carol.window.Event("change"));
+    assert.ok(!curOf(carol, "Bob"));
+    assert.equal(
+      carol.run('JSON.parse(localStorage["cmdtable-cursors"])'),
+      false,
+    );
   });
 });

@@ -336,6 +336,93 @@
       .handchip b {
         color: var(--gold);
       }
+      /* main d'un adversaire : éventail de dos de cartes */
+      .handchip {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .ofan {
+        position: relative;
+        display: inline-block;
+        height: 21px;
+        width: calc(15px + (var(--n) - 1) * 8px);
+      }
+      .handchip.none .ofan {
+        display: none;
+      }
+      .ofan .ob {
+        position: absolute;
+        bottom: 0;
+        left: calc(var(--i) * 8px);
+        width: 15px;
+        height: 21px;
+        border-radius: 2px;
+        border: 1px solid #c9a45caa;
+        background:
+          radial-gradient(
+            ellipse 32% 22% at 50% 50%,
+            #d9b866 0 60%,
+            transparent 70%
+          ),
+          linear-gradient(160deg, #5a381a, #2b190b);
+        box-shadow: -1px 1px 2px #0009;
+        transform-origin: 50% 140%;
+        rotate: calc((var(--i) - (var(--n) - 1) / 2) * 4deg);
+        transition:
+          translate 0.12s,
+          border-color 0.12s;
+      }
+      .ofan .ob.lift {
+        translate: 0 -6px;
+        border-color: var(--pc);
+        box-shadow:
+          0 0 6px var(--pc),
+          -1px 1px 2px #0009;
+      }
+      /* curseurs des autres joueurs */
+      .rcur {
+        position: fixed;
+        left: 0;
+        top: 0;
+        z-index: 88;
+        pointer-events: none;
+        transition: transform 0.09s linear;
+        filter: drop-shadow(0 1px 2px #000c);
+      }
+      .rcur.nt {
+        transition: none;
+      }
+      .rcur[hidden] {
+        display: none;
+      }
+      .rcur svg {
+        display: block;
+        fill: var(--pc);
+        stroke: #fff;
+        stroke-width: 1.2;
+        stroke-linejoin: round;
+      }
+      .rcur span {
+        position: absolute;
+        left: 13px;
+        top: 16px;
+        padding: 1px 6px;
+        border-radius: 8px;
+        background: var(--pc);
+        color: #fff;
+        font:
+          600 11px/1.4 Inter,
+          sans-serif;
+        white-space: nowrap;
+        text-shadow: 0 1px 1px #0008;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .rcur,
+        .ofan .ob {
+          transition: none;
+        }
+      }
       .bbody {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
@@ -684,7 +771,8 @@
       /* blanc : valeurs imprimées ; doré : modifiées (marqueurs, bonus, équipement…) */
       .ptb.up,
       .ptb.down,
-      .ptb.mix {
+      .ptb.mix,
+      .ptb.fix {
         color: #ffcf4d;
         border-color: #ffcf4dcc;
       }
@@ -2848,6 +2936,7 @@
           c.att = null;
           c.crew = false;
           c.base = null;
+          c.fix = null;
           c.grp = null;
         }
         // Hors du champ de bataille, une carte revient toujours à son propriétaire et un jeton disparaît.
@@ -2907,6 +2996,8 @@
             ctrl: pid,
             name: String(d.name || "Carte").slice(0, 150),
             label: String(d.label || "").slice(0, 80),
+            // nom de proxy (variante de l'éditeur), gardé même quand l'image le montre déjà
+            vn: String(d.vn || "").slice(0, 80),
             img: d.img || "",
             img2: d.img2 || "",
             pt: d.pt || "",
@@ -2926,6 +3017,8 @@
             att: null,
             crew: false,
             base: null,
+            // force / endurance fixée { p, t, eot } : remplace la valeur imprimée
+            fix: null,
             tl: d.tl || "",
             cmd: !!d.cmd,
             token: !!d.token,
@@ -2950,8 +3043,13 @@
           const n = c.name.split(" // ");
           return c.side ? c.name2 || n[1] || c.name : n[0];
         }
+        // nom à montrer (journal, aperçu) : le nom de proxy s'il y en a un, sauf au verso
+        // d'une carte double face
+        function cardName(c) {
+          return c.vn && !(c.img2 && c.side) ? c.vn : faceName(c);
+        }
         function shown(c) {
-          return c.faceDown ? "une carte face cachée" : faceName(c);
+          return c.faceDown ? "une carte face cachée" : cardName(c);
         }
         function sgn(n) {
           return (n >= 0 ? "+" : "") + n;
@@ -2993,7 +3091,10 @@
         // Force / endurance affichées : valeur imprimée (face visible, ou valeur choisie pour *)
         // + marqueurs + bonus + équipements / auras attachés (si s est fourni).
         function ptOf(c, s) {
-          const base = String((c.side && c.pt2 != null ? c.pt2 : c.pt) || ""),
+          // valeur fixée (« devient 0/1 ») : remplace l'imprimée, le reste s'y ajoute
+          const base = c.fix
+              ? c.fix.p + "/" + c.fix.t
+              : String((c.side && c.pt2 != null ? c.pt2 : c.pt) || ""),
             k = c.counters || {},
             m = c.mod || {},
             e = c.eot || {},
@@ -3029,6 +3130,7 @@
             eq: eq,
             off: !isCreature(c),
             star: star && !bs,
+            fixed: !!c.fix,
           };
         }
         function powerOf(c, s) {
@@ -3084,6 +3186,7 @@
             c.eot || null,
             !!c.crew,
             c.base || null,
+            c.fix || null,
           ]);
         }
         // identifiants + tous les membres de leurs groupes (sans doublon)
@@ -3213,7 +3316,7 @@
           const c = s.cards[cid];
           if (!c || !to || !ZN[to.zone]) return null;
           const r = {
-            name: faceName(c),
+            name: cardName(c),
             from: c.zone,
             fromCtrl: c.ctrl,
             wasDown: c.faceDown,
@@ -3232,7 +3335,7 @@
               c.tapped = !!(o && o.tapped);
               // jouer directement l'autre face (carte modale double face, ex. un Pathway)
               c.side = o && o.side && c.img2 ? 1 : 0;
-              if (c.side) r.name = faceName(c);
+              if (c.side) r.name = cardName(c);
               if (c.cmd && r.from === "command") c.casts = (c.casts || 0) + 1;
             }
           }
@@ -3898,6 +4001,40 @@
               );
               break;
             }
+            case "fixpt": {
+              const cs = targetsOf(s, a);
+              if (!cs.length) break;
+              if (a.reset) {
+                const hit = cs.filter((c) => c.fix);
+                if (!hit.length) break;
+                hit.forEach((c) => (c.fix = null));
+                say(
+                  s,
+                  a,
+                  who +
+                    " rend sa force / endurance imprimée à " +
+                    names(hit) +
+                    ".",
+                );
+                break;
+              }
+              const fp = Math.trunc(clamp(+a.p || 0, -99, 999)),
+                ft = Math.trunc(clamp(+a.t || 0, -99, 999));
+              cs.forEach((c) => (c.fix = { p: fp, t: ft, eot: !!a.eot }));
+              say(
+                s,
+                a,
+                who +
+                  " fixe la force / endurance de " +
+                  names(cs) +
+                  " à " +
+                  fp +
+                  "/" +
+                  ft +
+                  (a.eot ? " jusqu'à la fin du tour." : "."),
+              );
+              break;
+            }
             case "attach": {
               const c = s.cards[a.cid];
               if (!c || c.zone !== "battlefield") break;
@@ -4030,8 +4167,8 @@
               ids.forEach((id) => {
                 if (id !== hit && rest.indexOf(id) < 0) rest.push(id);
               });
-              const nm = ids.map((id) => s.cards[id].name),
-                hn = hit ? s.cards[hit].name : "",
+              const nm = ids.map((id) => cardName(s.cards[id])),
+                hn = hit ? cardName(s.cards[hit]) : "",
                 to =
                   ["battlefield", "hand", "graveyard"].indexOf(a.to) >= 0
                     ? a.to
@@ -4150,7 +4287,11 @@
               say(
                 s,
                 a,
-                "Taxe de commandant de " + c.name + " : +" + c.casts * 2 + ".",
+                "Taxe de commandant de " +
+                  cardName(c) +
+                  " : +" +
+                  c.casts * 2 +
+                  ".",
               );
               break;
             }
@@ -4185,7 +4326,7 @@
                 who +
                   (c.faceDown
                     ? " retourne une carte face cachée."
-                    : " révèle " + c.name + "."),
+                    : " révèle " + cardName(c) + "."),
               );
               break;
             }
@@ -4200,7 +4341,7 @@
                 who +
                   " transforme " +
                   was +
-                  (c.faceDown ? "." : " en " + faceName(c) + "."),
+                  (c.faceDown ? "." : " en " + cardName(c) + "."),
               );
               break;
             }
@@ -4213,6 +4354,8 @@
               // fin du tour : les bonus « jusqu'à la fin du tour » disparaissent
               for (const id in s.cards) {
                 if (s.cards[id].eot) s.cards[id].eot = null;
+                if (s.cards[id].fix && s.cards[id].fix.eot)
+                  s.cards[id].fix = null;
                 if (s.cards[id].crew) s.cards[id].crew = false;
               }
               say(s, a, "Tour " + s.turnNo + " : " + s.players[pid].name + ".");
@@ -4220,7 +4363,7 @@
             }
             case "reveal": {
               const names = (a.cids || [])
-                .map((id) => s.cards[id] && s.cards[id].name)
+                .map((id) => s.cards[id] && cardName(s.cards[id]))
                 .filter(Boolean);
               if (!names.length) break;
               say(
@@ -4358,6 +4501,7 @@
           lethal: lethal,
           ptOf: ptOf,
           faceName: faceName,
+          cardName: cardName,
           faceTl: faceTl,
           isCreature: isCreature,
           attachedTo: attachedTo,
@@ -5105,6 +5249,15 @@
           chime(a, out, t, 660, 0.25, 0.05);
           chime(a, out, t + 0.12, 990, 0.35, 0.04);
         },
+        // début de SON propre tour : arpège montant de quatre notes, plus long et plus brillant
+        myturn: (a, out, t) => {
+          [523, 659, 784].forEach((f, i) =>
+            chime(a, out, t + i * 0.09, f, 0.3, 0.045),
+          );
+          chime(a, out, t + 0.27, 1047, 0.9, 0.055);
+          chime(a, out, t + 0.27, 2094, 0.6, 0.015);
+          thump(a, out, t, 0.08, 130);
+        },
         ping: (a, out, t) => {
           chime(a, out, t, 1250, 0.12, 0.05);
           chime(a, out, t + 0.15, 1250, 0.12, 0.04);
@@ -5322,7 +5475,11 @@
             const v = IMG.get(k);
             if (v) c.send({ t: "img", k: k, d: v });
           });
-        else if (d.t === "ping") c.send({ t: "pong" });
+        else if (d.t === "cur") {
+          // l'auteur est celui de la connexion, jamais celui annoncé dans le message
+          if (c.pid && S.players[c.pid])
+            bcast({ t: "cur", p: c.pid, z: curRecv(c.pid, d.z) }, c);
+        } else if (d.t === "ping") c.send({ t: "pong" });
         else if (d.t === "bye") dropConn(c);
       }
       // Un joueur dont la connexion tombe reste à table, marqué hors ligne : le compteur de joueurs suit.
@@ -5430,6 +5587,7 @@
             openDeck(wantDeck);
           }
         } else if (d.t === "act") applyAct(d.a);
+        else if (d.t === "cur") curRecv(d.p, d.z);
         else if (d.t === "img") putImg(d.k, d.d);
         else if (d.t === "end") {
           ended = true;
@@ -5499,6 +5657,7 @@
         S = Core.newState();
         sel.clear();
         prev.clear();
+        clearCursors();
         isHost = false;
         askedDeck = false;
         overSeen = 0;
@@ -5607,11 +5766,12 @@
           case "pctr":
           case "counter":
           case "pt":
+          case "fixpt":
           case "tax":
             sfx("tick");
             break;
           case "turn":
-            sfx("turn");
+            sfx(S.turn && S.turn === myId ? "myturn" : "turn");
             if (S.turn)
               banner(
                 S.turn === myId ? "À toi de jouer" : "Tour de " + pname(S.turn),
@@ -5745,6 +5905,7 @@
             class:
               "ptb" +
               (up && down ? " mix" : up ? " up" : down ? " down" : "") +
+              (v.fixed && !up && !down ? " fix" : "") +
               (v.off ? " off" : "") +
               (v.star ? " star" : ""),
             title: v.off
@@ -6034,22 +6195,7 @@
             ico("more"),
           ),
           stTags,
-          mine
-            ? null
-            : h(
-                "span",
-                { class: "r" },
-                h(
-                  "span",
-                  {
-                    class: "tag handchip",
-                    "data-pile": p.id + ":hand",
-                    title: "Cartes en main",
-                  },
-                  "Main ",
-                  h("b", {}, z.hand.length),
-                ),
-              ),
+          mine ? null : h("span", { class: "r" }, ohandEl(p)),
         );
         const bf = h("div", {
           class: "bf",
@@ -6104,6 +6250,25 @@
               pileEl(p, "exile", mine),
             ),
           ),
+        );
+      }
+      // Main d'un adversaire : un éventail de dos de cartes (au plus OHAND_MAX), et le nombre.
+      const OHAND_MAX = 12;
+      function ohandEl(p) {
+        const n = p.zones.hand.length,
+          k = Math.min(n, OHAND_MAX),
+          fan = h("span", { class: "ofan", style: "--n:" + k });
+        for (let i = 0; i < k; i++)
+          fan.append(h("i", { class: "ob", style: "--i:" + i }));
+        return h(
+          "span",
+          {
+            class: "tag handchip" + (n ? "" : " none"),
+            "data-pile": p.id + ":hand",
+            title: n + (n > 1 ? " cartes" : " carte") + " en main",
+          },
+          fan,
+          h("b", {}, n),
         );
       }
       // Cumul des variations de PV récentes de chaque joueur (affiché à côté des PV).
@@ -6332,6 +6497,7 @@
         });
         animate(before);
         lifeFloats();
+        placeCursors();
         fxq.shuf.clear();
         fxq.pop.clear();
         prev.clear();
@@ -6341,12 +6507,19 @@
         });
         // la carte survolée vient d'être reconstruite : on suit la nouvelle (dans la main,
         // c'est la carte soulevée, pas forcément celle sous la souris), aperçu compris
+        // Le navigateur ne recalcule :hover qu'au prochain mouvement de la souris : quand
+        // c'est un autre joueur qui agit, on regarde donc ce qui est sous la souris.
         if (hover && !hover.isConnected) {
           const id = hover.dataset.cid,
+            under =
+              document.elementFromPoint &&
+              document.elementFromPoint(mouseX, mouseY),
+            card = under && under.closest && under.closest(".card[data-cid]"),
             again =
               id &&
               ((handLift === id &&
                 $('#handbar .card[data-cid="' + id + '"]')) ||
+                (card && card.dataset.cid === id && card) ||
                 $('.card[data-cid="' + id + '"]:hover'));
           if (again) {
             const shown = $("#preview").style.display === "block";
@@ -6673,7 +6846,191 @@
         mouseY = e.clientY;
         if (loupeOn) loupeMove();
         handHover(e.clientX, e.clientY, e.target);
+        curMove(e.clientX, e.clientY, e.target);
       });
+      document.documentElement.addEventListener("mouseleave", () =>
+        curSend(null),
+      );
+      window.addEventListener("blur", () => curSend(null));
+
+      /* ---------- Curseurs des autres joueurs ---------- */
+      // La position de la souris voyage relativement à un élément que tout le monde voit
+      // (carte du champ de bataille, pile, champ de bataille, en-tête d'un joueur), jamais
+      // en pixels : chacun voit la table dans une disposition différente. Au-dessus de sa
+      // main, on envoie la carte survolée, que les autres voient soulevée dans l'éventail.
+      const CUR_ATTR = ["data-cid", "data-pile", "data-bf", "data-head"],
+        CUR_MS = 50,
+        curs = {},
+        curEls = {};
+      let curShow = store("cmdtable-cursors") !== false,
+        curLast = "null",
+        curT = 0,
+        curAt = 0;
+      const frac = (v, w) =>
+        Math.round(clampN(v / (w || 1), 0, 1) * 1000) / 1000;
+      function curTarget(x, y, t) {
+        if (!me() || $("#app").hidden || !t || !t.closest) return null;
+        if (t.closest("#modal,#menu,#ask,#over,#reveal,#top")) return null;
+        const hb = $("#handbar");
+        if (handLift || t.closest("#handbar")) {
+          const ids = me().zones.hand,
+            r = hb.getBoundingClientRect();
+          return {
+            a: "hand",
+            i: handLift ? ids.indexOf(handLift) : -1,
+            n: ids.length,
+            fx: frac(x - r.left, r.width),
+          };
+        }
+        const el = t.closest(
+          ".bf .card[data-cid],[data-pile],.bf[data-bf],[data-head]",
+        );
+        if (!el) return null;
+        const a = CUR_ATTR.find((k) => el.hasAttribute(k)),
+          r = el.getBoundingClientRect();
+        return {
+          a: a,
+          v: el.getAttribute(a),
+          fx: frac(x - r.left, r.width),
+          fy: frac(y - r.top, r.height),
+        };
+      }
+      function curSend(z) {
+        const s = JSON.stringify(z);
+        if (s === curLast) return;
+        curLast = s;
+        try {
+          if (isHost) bcast({ t: "cur", p: myId, z: z });
+          else if (hostConn && hostConn.open) hostConn.send({ t: "cur", z: z });
+        } catch (e) {}
+      }
+      // au plus un message toutes les CUR_MS, le dernier mouvement part toujours
+      function curMove(x, y, t) {
+        if (!me() || !(isHost ? conns.length : hostConn && hostConn.open))
+          return;
+        const z = curTarget(x, y, t),
+          wait = CUR_MS - (Date.now() - curAt);
+        clearTimeout(curT);
+        const go = () => {
+          curAt = Date.now();
+          curSend(z);
+        };
+        if (wait <= 0) go();
+        else curT = setTimeout(go, wait);
+      }
+      const isNum = (v) => typeof v === "number" && isFinite(v);
+      function curOk(z) {
+        return (
+          !!z &&
+          typeof z === "object" &&
+          isNum(z.fx) &&
+          (z.a === "hand"
+            ? isNum(z.i) && isNum(z.n)
+            : CUR_ATTR.indexOf(z.a) >= 0 &&
+              typeof z.v === "string" &&
+              isNum(z.fy))
+        );
+      }
+      // renvoie la version vérifiée, que l'hôte retransmet
+      function curRecv(pid, z) {
+        if (!pid || pid === myId) return null;
+        curs[pid] = curOk(z) ? z : null;
+        placeCursors();
+        return curs[pid];
+      }
+      function curFind(sel, a, v) {
+        return $$(sel).find((e) => e.getAttribute(a) === v) || null;
+      }
+      // point visé à l'écran (et carte de l'éventail à soulever)
+      function curPoint(pid, z) {
+        let el,
+          fx = z.fx,
+          fy = z.fy,
+          lift = null;
+        if (z.a === "hand") {
+          const chip = curFind("[data-pile]", "data-pile", pid + ":hand");
+          if (!chip) return null;
+          const fan = chip.querySelector(".ofan"),
+            obs = fan ? fan.children : [];
+          el = obs.length ? fan : chip;
+          fy = 0.5;
+          if (z.i >= 0 && z.n > 0 && obs.length) {
+            lift =
+              obs[
+                Math.min(obs.length - 1, Math.floor((z.i * obs.length) / z.n))
+              ];
+            el = lift;
+            fx = 0.5;
+            fy = 0.15;
+          }
+        } else
+          el = curFind(
+            z.a === "data-cid" ? ".bf .card[data-cid]" : "[" + z.a + "]",
+            z.a,
+            z.v,
+          );
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return {
+          x: r.left + clampN(fx, 0, 1) * r.width,
+          y: r.top + clampN(fy, 0, 1) * r.height,
+          lift: lift,
+        };
+      }
+      function placeCursors() {
+        $$(".ofan .ob.lift").forEach((e) => e.classList.remove("lift"));
+        Object.keys(curs).forEach((pid) => {
+          const p = S.players[pid],
+            z = curs[pid];
+          let e = curEls[pid];
+          if (!p) {
+            if (e) e.remove();
+            delete curs[pid];
+            delete curEls[pid];
+            return;
+          }
+          const pt =
+            curShow && p.online && !$("#app").hidden && z
+              ? curPoint(pid, z)
+              : null;
+          if (!pt) {
+            if (e) e.hidden = true;
+            return;
+          }
+          if (pt.lift) pt.lift.classList.add("lift");
+          if (!e || !e.isConnected) {
+            e = curEls[pid] = h("div", { class: "rcur", hidden: true });
+            e.innerHTML =
+              '<svg viewBox="0 0 16 22" width="16" height="22"><path d="M1.5 1.5v16l4.2-3.9 3 6.6 2.6-1.2-3-6.4h5.9z"/></svg><span></span>';
+            document.body.append(e);
+          }
+          e.lastChild.textContent = p.name;
+          e.style.setProperty("--pc", p.color);
+          // il réapparaît directement à sa place, sans glisser depuis l'ancienne
+          const jump = e.hidden;
+          e.classList.toggle("nt", jump);
+          e.hidden = false;
+          e.style.transform =
+            "translate(" + Math.round(pt.x) + "px," + Math.round(pt.y) + "px)";
+          if (jump) {
+            void e.offsetWidth;
+            e.classList.remove("nt");
+          }
+        });
+      }
+      function setCursors(on) {
+        curShow = !!on;
+        store("cmdtable-cursors", curShow ? null : false);
+        placeCursors();
+      }
+      function clearCursors() {
+        Object.keys(curs).forEach((k) => delete curs[k]);
+        Object.keys(curEls).forEach((k) => {
+          curEls[k].remove();
+          delete curEls[k];
+        });
+        curLast = "null";
+      }
       // Main en éventail : la carte soulevée dépend de la position de la souris sur les cartes
       // au repos (offsetLeft ignore les transformations), sinon la carte qui monte échappe
       // à la souris, redescend, et ainsi de suite.
@@ -6743,6 +7100,7 @@
           !Object.keys(k).length &&
           !m &&
           !e &&
+          !c.fix &&
           !stolen &&
           !atts.length &&
           !host &&
@@ -6782,7 +7140,14 @@
         else if (c.crew && !sc)
           rows.push(row("Créature jusqu'à la fin du tour"));
         if (base) rows.push(row("Imprimée", base));
-        if (star) {
+        if (c.fix)
+          rows.push(
+            row(
+              c.fix.eot ? "Fixée jusqu'à la fin du tour" : "Fixée",
+              c.fix.p + "/" + c.fix.t,
+            ),
+          );
+        if (star && !c.fix) {
           rows.push(
             row(
               c.base ? "Valeur de *" : "Valeur de * à fixer (clic droit)",
@@ -6805,12 +7170,12 @@
             row(
               (/equipment|équipement/i.test(Core.faceTl(x))
                 ? "Équipement "
-                : "Attachée : ") + Core.faceName(x),
+                : "Attachée : ") + Core.cardName(x),
               x.eqb || "",
             ),
           ),
         );
-        if (host) rows.push(row("Attachée à", Core.faceName(host)));
+        if (host) rows.push(row("Attachée à", Core.cardName(host)));
         if (m) rows.push(row("Bonus permanent", sg(m.p) + "/" + sg(m.t)));
         if (e)
           rows.push(row("Jusqu'à la fin du tour", sg(e.p) + "/" + sg(e.t)));
@@ -6819,7 +7184,7 @@
             row("Contrôlée par " + pname(c.ctrl), "à " + pname(c.owner)),
           );
         const v = Core.ptOf(c, S);
-        if (v && (v.dp || v.dt || m || e || c.base)) {
+        if (v && (v.dp || v.dt || m || e || c.base || c.fix)) {
           const pb = ptBadge(c);
           rows.push(
             row(
@@ -7573,6 +7938,14 @@
             () => act({ type: "pt", cids: ids, p: -1, t: -1 }),
           ],
           ["Autre bonus permanent…", () => askPt(ids, false)],
+          ["Fixer la force / endurance…", () => askFix(ids, false)],
+          ["Fixer jusqu'à la fin du tour…", () => askFix(ids, true)],
+          cs.some((c) => c.fix)
+            ? [
+                "Rendre la force / endurance imprimée",
+                () => act({ type: "fixpt", cids: ids, reset: true }),
+              ]
+            : null,
           cs.some((c) => c.mod || c.eot)
             ? [
                 "Retirer les bonus" + (one ? " (" + bonusTxt(cs[0]) + ")" : ""),
@@ -8290,6 +8663,29 @@
           t: t,
           eot: eot,
         });
+      }
+      // Valeur absolue de force / endurance (« devient 0/1 ») : remplace l'imprimée.
+      async function askFix(ids, eot) {
+        const c = S.cards[ids[0]],
+          cur = c && c.fix ? [c.fix.p, c.fix.t] : null,
+          printed = c
+            ? String((c.side && c.pt2 != null ? c.pt2 : c.pt) || "")
+            : "",
+          m = /^(-?\d+)\/(-?\d+)$/.exec(printed);
+        const v = await askBox(
+          "Nouvelle force / endurance" +
+            (eot ? " jusqu'à la fin du tour" : "") +
+            " (remplace la valeur imprimée ; marqueurs, bonus et équipements s'y ajoutent)",
+          null,
+          {
+            pt: cur ? cur.map(String) : m ? [m[1], m[2]] : ["", ""],
+          },
+        );
+        if (!v) return;
+        const p = parseInt(v[0], 10),
+          t = parseInt(v[1] === "" ? v[0] : v[1], 10);
+        if (isNaN(p) || isNaN(t)) return toast("Entre des nombres, ex. 0 et 1");
+        act({ type: "fixpt", cids: ids, p: p, t: t, eot: eot });
       }
       // cartes identiques à c sur mon champ de bataille, hors de son groupe
       function twinsOf(c) {
@@ -9411,6 +9807,16 @@
           }),
           "🔩 Mode tuyau métallique : un grand « clang » à chaque action, pour toi seulement. Ça ne sert à rien.",
         );
+        const curBox = h(
+          "label",
+          { class: "pipe" },
+          h("input", {
+            type: "checkbox",
+            id: "showcur",
+            onchange: (e) => setCursors(e.target.checked),
+          }),
+          "🖱️ Afficher les curseurs des autres joueurs",
+        );
         const sounds = [
           ["draw", "Pioche"],
           ["place", "Poser"],
@@ -9420,6 +9826,7 @@
           ["dice", "Dé"],
           ["tick", "Compteur"],
           ["turn", "Tour"],
+          ["myturn", "Mon tour"],
         ];
         openModal(
           "Aide et raccourcis",
@@ -9450,10 +9857,12 @@
                 ),
               ),
             ),
+            curBox,
             pipeBox,
           ],
           { small: true },
         );
+        curBox.firstChild.checked = curShow;
         pipeBox.firstChild.checked = pipeOn;
       }
 
@@ -10581,6 +10990,7 @@
                   .filter(Boolean)
                   .join(" // "),
                 label: en.final ? "" : en.variant,
+                vn: en.variant || "",
                 tl: en.tl,
                 pt: en.pt,
                 pt2: en.pt2,
