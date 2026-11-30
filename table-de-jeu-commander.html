@@ -2971,6 +2971,7 @@
           c.crew = false;
           c.base = null;
           c.fix = null;
+          c.anim = null;
           c.grp = null;
         }
         // Hors du champ de bataille, une carte revient toujours à son propriétaire et un jeton disparaît.
@@ -3030,6 +3031,8 @@
             ctrl: pid,
             name: String(d.name || "Carte").slice(0, 150),
             label: String(d.label || "").slice(0, 80),
+            // nom imprimé de l'édition française (« Recto // Verso » pour une double face)
+            fn: String(d.fn || "").slice(0, 160),
             // nom de proxy (variante de l'éditeur), gardé même quand l'image le montre déjà
             vn: String(d.vn || "").slice(0, 80),
             img: d.img || "",
@@ -3056,6 +3059,8 @@
             base: null,
             // force / endurance fixée { p, t, eot } : remplace la valeur imprimée
             fix: null,
+            // devenir une créature / ne plus l'être { cr, eot }
+            anim: null,
             tl: d.tl || "",
             cmd: !!d.cmd,
             token: !!d.token,
@@ -3083,7 +3088,13 @@
         // nom à montrer (journal, aperçu) : le nom de proxy s'il y en a un, sauf au verso
         // d'une carte double face
         function cardName(c) {
-          return c.vn && !(c.img2 && c.side) ? c.vn : faceName(c);
+          if (c.vn && !(c.img2 && c.side)) return c.vn;
+          if (c.fn) {
+            if (!c.img2) return c.fn;
+            const f = c.fn.split(" // ");
+            if (c.side ? f[1] : f[0]) return c.side ? f[1] : f[0];
+          }
+          return faceName(c);
         }
         function shown(c) {
           return c.faceDown ? "une carte face cachée" : cardName(c);
@@ -3101,7 +3112,14 @@
         }
         // Est-ce une créature en ce moment ? Un vaisseau l'est à partir de son seuil de
         // marqueurs charge, un véhicule une fois piloté (c.crew, jusqu'à la fin du tour).
+        // c.anim = { cr, eot } : devenue créature (cr vrai) ou ne l'est plus (cr faux)
         function isCreature(c) {
+          if (c.faceDown) return false;
+          if (c.anim) return !!c.anim.cr;
+          return natCreature(c);
+        }
+        // créature d'après sa ligne de type (et pilotage, charge), sans « devenir une créature »
+        function natCreature(c) {
           if (c.faceDown) return false;
           const t = faceTl(c);
           if (/spacecraft|vaisseau/i.test(t) && c.st)
@@ -3243,6 +3261,7 @@
             !!c.crew,
             c.base || null,
             c.fix || null,
+            c.anim || null,
           ]);
         }
         // identifiants + tous les membres de leurs groupes (sans doublon)
@@ -4135,6 +4154,65 @@
               );
               break;
             }
+            case "animate": {
+              const cs = targetsOf(s, a);
+              if (!cs.length) break;
+              if (a.reset) {
+                const hit = cs.filter((c) => c.anim);
+                if (!hit.length) break;
+                // la force / endurance donnée en devenant créature part avec
+                hit.forEach((c) => {
+                  if (c.anim.cr && c.anim.pt) c.fix = null;
+                  c.anim = null;
+                });
+                const now = hit.filter(isCreature);
+                say(
+                  s,
+                  a,
+                  names(hit) +
+                    (now.length
+                      ? hit.length > 1
+                        ? " redeviennent des créatures."
+                        : " redevient une créature."
+                      : hit.length > 1
+                        ? " ne sont plus des créatures."
+                        : " n'est plus une créature."),
+                );
+                break;
+              }
+              const eot = !!a.eot,
+                withPt = a.cr && isFinite(a.p) && isFinite(a.t) && a.p !== null;
+              cs.forEach((c) => {
+                c.anim = { cr: !!a.cr, eot: eot, pt: !!withPt };
+                if (withPt)
+                  c.fix = {
+                    p: Math.trunc(clamp(+a.p, -99, 999)),
+                    t: Math.trunc(clamp(+a.t, -99, 999)),
+                    eot: eot,
+                  };
+              });
+              const v = a.cr && cs.length === 1 ? ptOf(cs[0], s) : null;
+              say(
+                s,
+                a,
+                a.cr
+                  ? who +
+                      " anime " +
+                      names(cs) +
+                      " : " +
+                      (cs.length > 1
+                        ? "ce sont des créatures"
+                        : "c'est une créature") +
+                      (v ? " " + v.txt : "") +
+                      (eot ? " jusqu'à la fin du tour." : ".")
+                  : names(cs) +
+                      (cs.length > 1
+                        ? " ne sont plus des créatures"
+                        : " n'est plus une créature") +
+                      (eot ? " jusqu'à la fin du tour." : "."),
+              );
+              break;
+            }
             case "crew": {
               const c = s.cards[a.cid];
               if (!c || c.zone !== "battlefield") break;
@@ -4412,6 +4490,8 @@
                 if (s.cards[id].eot) s.cards[id].eot = null;
                 if (s.cards[id].fix && s.cards[id].fix.eot)
                   s.cards[id].fix = null;
+                if (s.cards[id].anim && s.cards[id].anim.eot)
+                  s.cards[id].anim = null;
                 if (s.cards[id].crew) s.cards[id].crew = false;
               }
               say(s, a, "Tour " + s.turnNo + " : " + s.players[pid].name + ".");
@@ -4557,6 +4637,7 @@
           lethal: lethal,
           ptOf: ptOf,
           faceName: faceName,
+          natCreature: natCreature,
           devotion: devotion,
           cardName: cardName,
           faceTl: faceTl,
@@ -5824,6 +5905,7 @@
           case "counter":
           case "pt":
           case "fixpt":
+          case "animate":
           case "tax":
             sfx("tick");
             break;
@@ -7190,6 +7272,7 @@
           !m &&
           !e &&
           !c.fix &&
+          !c.anim &&
           !stolen &&
           !atts.length &&
           !host &&
@@ -7228,6 +7311,13 @@
           );
         else if (c.crew && !sc)
           rows.push(row("Créature jusqu'à la fin du tour"));
+        if (c.anim)
+          rows.push(
+            row(
+              (c.anim.cr ? "Devenue une créature" : "N'est plus une créature") +
+                (c.anim.eot ? " jusqu'à la fin du tour" : ""),
+            ),
+          );
         if (base) rows.push(row("Imprimée", base));
         if (c.fix)
           rows.push(
@@ -7969,6 +8059,7 @@
           foil: c.foil,
           mv: c.mv,
           mc: c.side && c.img2 ? c.mc2 : c.mc,
+          fn: c.img2 ? "" : c.fn,
           eqb: c.eqb,
           st: c.st,
           stx: c.stx,
@@ -8043,6 +8134,64 @@
               ]
             : null,
         ];
+      }
+      // Devenir une créature (artefact, enchantement, terrain animé…) ou cesser d'en être une.
+      function typeItems(ids) {
+        const cs = ids.map((id) => S.cards[id]).filter((c) => c && !c.faceDown);
+        if (!cs.length) return [];
+        const one = cs.length === 1,
+          out = [];
+        if (cs.some((c) => !Core.isCreature(c)))
+          out.push(
+            ["Devenir une créature…", () => askAnimate(ids, false)],
+            [
+              "Devenir une créature jusqu'à la fin du tour…",
+              () => askAnimate(ids, true),
+            ],
+          );
+        if (cs.some((c) => c.anim))
+          out.push([
+            one
+              ? cs[0].anim.cr
+                ? "Ne plus être une créature"
+                : "Redevenir une créature"
+              : "Rendre leur type d'origine",
+            () => act({ type: "animate", cids: ids, reset: true }),
+          ]);
+        if (cs.some((c) => !c.anim && Core.natCreature(c)))
+          out.push([
+            "Ne plus être une créature (ex. dieu de Theros)",
+            () => act({ type: "animate", cids: ids, cr: false }),
+          ]);
+        return out.length ? [{ h: "Type" }].concat(out) : [];
+      }
+      async function askAnimate(ids, eot) {
+        const c = S.cards[ids[0]],
+          printed = c
+            ? String((c.side && c.pt2 != null ? c.pt2 : c.pt) || "")
+            : "",
+          m = /^(-?\d+)\/(-?\d+)$/.exec(printed);
+        const v = await askBox(
+          "Force / endurance de la créature" +
+            (eot ? " jusqu'à la fin du tour" : "") +
+            (printed ? " (vide : garder " + printed + ")" : ""),
+          null,
+          { pt: m ? [m[1], m[2]] : ["", ""] },
+        );
+        if (!v) return;
+        const a = { type: "animate", cids: ids, cr: true, eot: eot };
+        if (v[0] !== "" || v[1] !== "") {
+          const p = parseInt(v[0], 10),
+            t = parseInt(v[1] === "" ? v[0] : v[1], 10);
+          if (isNaN(p) || isNaN(t))
+            return toast("Entre des nombres, ex. 3 et 3");
+          // même valeur que l'imprimée : rien à fixer
+          if (!(m && p === +m[1] && t === +m[2])) {
+            a.p = p;
+            a.t = t;
+          }
+        }
+        act(a);
       }
       const isEquip = (c) =>
         /equipment|aura|fortification|équipement/i.test(Core.faceTl(c));
@@ -8959,7 +9108,11 @@
                 "X",
               ],
             ]
-              .concat(bulkItems(group, " — " + group.length + " cartes"), ["-"])
+              .concat(
+                bulkItems(group, " — " + group.length + " cartes"),
+                typeItems(group),
+                ["-"],
+              )
               .concat([
                 ["Vers la main", () => moveTo(group, "hand"), "H"],
                 ["Vers le cimetière", () => moveTo(group, "graveyard"), "G"],
@@ -9078,7 +9231,7 @@
             ],
             "-",
           ]
-            .concat(bulkItems([c.id]), specialItems(c))
+            .concat(bulkItems([c.id]), typeItems([c.id]), specialItems(c))
             .concat([
               "-",
               [
@@ -10692,6 +10845,97 @@
         );
         return m ? m[0].trim().slice(0, 240) : "";
       }
+      /* ---------- Impressions françaises (réglage de langue de l'éditeur) ---------- */
+      function frWanted() {
+        try {
+          const o = JSON.parse(localStorage.getItem("mtg-cmdr-decks"));
+          if (o && o.lang) return o.lang === "fr";
+        } catch (e) {}
+        return /^fr/i.test(navigator.language || "");
+      }
+      const frKey = (n) => String(n).split(" //")[0].trim().toLowerCase(),
+        FR_NONE_MS = 14 * 864e5;
+      function frOf(d) {
+        const f = d.card_faces || [],
+          iu = d.image_uris || (f[0] && f[0].image_uris) || {};
+        return {
+          img: iu.normal || "",
+          img2:
+            !d.image_uris && f[1] && f[1].image_uris
+              ? f[1].image_uris.normal || ""
+              : "",
+          name:
+            d.printed_name ||
+            f
+              .map((x) => x.printed_name)
+              .filter(Boolean)
+              .join(" // ") ||
+            "",
+        };
+      }
+      // Remplace les images Scryfall anglaises par une impression française : d'abord celles
+      // déjà trouvées (par la table, ou par l'éditeur dans « mtg-cmdr-fr »), puis une
+      // recherche « lang:fr » groupée par paquets de 20 cartes.
+      async function frenchCards(entries, onProgress) {
+        const mine = store("cmdtable-fr") || {},
+          ed = store("mtg-cmdr-fr") || {},
+          now = Date.now(),
+          todo = [];
+        // carte avec son propre proxy (recto) : l'image Scryfall ne sert pas
+        const wants = (e) => e.found && e.img && !e.custom;
+        entries.forEach((e) => {
+          if (!wants(e)) return;
+          const k = frKey(e.name),
+            m = mine[k];
+          if (m && m.none && now - m.t < FR_NONE_MS) return;
+          if (m && m.img) return;
+          if (!(ed[k] && ed[k].img) || (e.img2 && !(ed[k] && ed[k].img2)))
+            if (todo.indexOf(k) < 0) todo.push(k);
+        });
+        const names = {};
+        entries.forEach(
+          (e) => (names[frKey(e.name)] = e.name.split(" //")[0].trim()),
+        );
+        for (let i = 0; i < todo.length; i += 20) {
+          const part = todo.slice(i, i + 20);
+          if (onProgress) onProgress(i, todo.length);
+          if (i) await new Promise((r) => setTimeout(r, 110));
+          const q =
+            "lang:fr (" +
+            part
+              .map((k) => '!"' + names[k].replace(/"/g, "") + '"')
+              .join(" or ") +
+            ")";
+          let data = [];
+          try {
+            const r = await fetch(
+              "https://api.scryfall.com/cards/search?unique=cards&q=" +
+                encodeURIComponent(q),
+            );
+            if (r.ok) data = (await r.json()).data || [];
+          } catch (e) {
+            continue; // réseau : on réessaiera au prochain chargement
+          }
+          data.forEach((d) => {
+            if (d.lang && d.lang !== "fr") return;
+            const v = frOf(d);
+            if (v.img) mine[frKey(d.name)] = Object.assign(v, { t: now });
+          });
+          part.forEach((k) => {
+            if (!mine[k]) mine[k] = { none: 1, t: now };
+          });
+        }
+        store("cmdtable-fr", mine);
+        entries.forEach((e) => {
+          if (!wants(e)) return;
+          const k = frKey(e.name),
+            f = mine[k] && mine[k].img ? mine[k] : ed[k];
+          if (!f || !f.img) return;
+          e.img = f.img;
+          if (e.img2 && f.img2) e.img2 = f.img2;
+          e.fn = f.name || "";
+        });
+      }
       async function fetchCards(entries, onProgress) {
         const names = Array.from(new Set(entries.map((e) => front(e.name)))),
           map = {};
@@ -11029,6 +11273,12 @@
           await fetchCards(entries, (a, b) => {
             info.textContent = "Cartes : " + a + " / " + b;
           });
+          if (frWanted()) {
+            info.textContent = "Impressions françaises…";
+            await frenchCards(entries, (a, b) => {
+              info.textContent = "Impressions françaises : " + a + " / " + b;
+            });
+          }
           await plib.load();
           prep = { entries: entries };
           await refresh();
@@ -11085,6 +11335,7 @@
                   .join(" // "),
                 label: en.final ? "" : en.variant,
                 vn: en.variant || "",
+                fn: en.fn || "",
                 tl: en.tl,
                 pt: en.pt,
                 pt2: en.pt2,

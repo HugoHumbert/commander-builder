@@ -66,6 +66,106 @@ async function guestOf(hub, code, o = {}) {
   return g;
 }
 
+describe("éditions françaises", () => {
+  const FR_DECK = (lang) => ({
+    ...editorDeck([
+      { name: JUDITH, cmd: true },
+      { name: "Lightning Bolt" },
+      { name: "Sol Ring", proxyImg: "https://ex.test/sol.png" },
+      { name: "Mountain", qty: 10 },
+    ]),
+    lang,
+  });
+  /** Scryfall : la recherche « lang:fr » renvoie la version française de Judith */
+  const frSearch = (w) => {
+    const base = w.fetch;
+    w.frQueries = [];
+    w.fetch = async (url, o) => {
+      const u = new URL(url);
+      const q = u.searchParams.get("q") || "";
+      if (u.pathname === "/cards/search" && /lang:fr/.test(q)) {
+        w.frQueries.push(q);
+        const data = /Judith/.test(q)
+          ? [
+              {
+                name: JUDITH,
+                lang: "fr",
+                printed_name: "Judith, la diva du Fléau",
+                image_uris: { normal: "https://fr.test/judith.png" },
+              },
+            ]
+          : [];
+        return {
+          ok: data.length > 0,
+          status: data.length ? 200 : 404,
+          json: async () => (data.length ? { data } : { object: "error" }),
+        };
+      }
+      return base(url, o);
+    };
+  };
+  async function load(lang, local) {
+    const t = await open({ editor: FR_DECK(lang), setup: frSearch, local });
+    await t.host();
+    await t.pickEditorDeck("Rakdos");
+    await t.play();
+    return t;
+  }
+
+  test("réglages de l'éditeur en français : la table montre les impressions françaises et leurs noms", async () => {
+    const t = await load("fr", {
+      // déjà trouvée par l'éditeur : réutilisée sans nouvelle requête
+      "mtg-cmdr-fr": {
+        "lightning bolt": { img: "https://fr.test/foudre.png", name: "Foudre" },
+      },
+    });
+    const judith = cardsNamed(t, JUDITH)[0],
+      bolt = cardsNamed(t, "Lightning Bolt")[0],
+      sol = cardsNamed(t, "Sol Ring")[0];
+    assert.equal(judith.img, "https://fr.test/judith.png");
+    assert.equal(judith.fn, "Judith, la diva du Fléau");
+    assert.equal(bolt.img, "https://fr.test/foudre.png");
+    assert.equal(bolt.fn, "Foudre");
+    assert.equal(
+      sol.img,
+      "https://ex.test/sol.png",
+      "le proxy perso reste prioritaire",
+    );
+    const qs = t.run("frQueries");
+    assert.equal(qs.length, 1, "une seule recherche groupée");
+    assert.doesNotMatch(qs[0], /Lightning Bolt|Sol Ring/);
+    // pas de version française : l'image anglaise reste
+    assert.match(cardsNamed(t, "Mountain")[0].img, /^https:\/\/img\.test\//);
+    // le journal parle de la carte par son nom français
+    await t.act({
+      type: "move",
+      cid: judith.id,
+      to: { pid: t.run("myId"), zone: "battlefield" },
+      x: 10,
+      y: 10,
+    });
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /déplace Judith, la diva du Fléau/,
+    );
+    // mémorisé : un second chargement ne refait pas la recherche
+    const saved = t.run('JSON.parse(localStorage["cmdtable-fr"])');
+    const t2 = await load("fr", {
+      "cmdtable-fr": saved,
+      "mtg-cmdr-fr": t.run('JSON.parse(localStorage["mtg-cmdr-fr"])'),
+    });
+    assert.equal(cardsNamed(t2, JUDITH)[0].img, "https://fr.test/judith.png");
+    assert.equal(t2.run("frQueries").length, 0);
+  });
+
+  test("réglages de l'éditeur en anglais : images anglaises, aucune recherche française", async () => {
+    const t = await load("en");
+    assert.doesNotMatch(cardsNamed(t, JUDITH)[0].img, /fr\.test/);
+    assert.equal(cardsNamed(t, JUDITH)[0].fn, "");
+    assert.equal(t.run("frQueries").length, 0);
+  });
+});
+
 describe("decks de l'éditeur", () => {
   test("la fenêtre de deck s'ouvre à la création de la table et liste les decks de l'éditeur", async () => {
     const t = await open({ editor: DECK });
@@ -690,6 +790,45 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     // une carte sans symbole coloré ne change rien
     await put("Bonesplitter", 40);
     assert.match(dev().textContent, /^11$/);
+  });
+
+  test("clic droit → un artefact devient une créature, puis redevient normal ; une créature peut cesser d'en être une", async () => {
+    const { t, put, el } = await rules();
+    const b = await put("Bonesplitter", 50),
+      j = await put(JUDITH, 20);
+    assert.equal(
+      el(b).querySelector(".ptb"),
+      null,
+      "pas de force sur un artefact",
+    );
+    t.rightClick(el(b));
+    assert.ok(
+      !t.menu().includes("Ne plus être une créature (ex. dieu de Theros)"),
+    );
+    t.clickMenu("Devenir une créature…");
+    t.$("#askp").value = "3";
+    t.$("#askt").value = "3";
+    t.$("#askok").click();
+    await new Promise((r) => setTimeout(r, 15));
+    await t.painted();
+    assert.equal(el(b).querySelector(".ptb").textContent, "3/3");
+    assert.equal(t.run(`Core.isCreature(S.cards["${b}"])`), true);
+    t.run(`showPreview(document.querySelector('.bf .card[data-cid="${b}"]'))`);
+    assert.match(t.$("#preview .pmods").textContent, /Devenue une créature/);
+    t.rightClick(el(b));
+    assert.ok(!t.menu().includes("Devenir une créature…"));
+    t.clickMenu("Ne plus être une créature");
+    await t.painted();
+    assert.equal(el(b).querySelector(".ptb"), null);
+    // une créature (ex. un dieu de Theros sous sa dévotion) cesse d'en être une
+    t.rightClick(el(j));
+    t.clickMenu("Ne plus être une créature (ex. dieu de Theros)");
+    await t.painted();
+    assert.ok(el(j).querySelector(".ptb").classList.contains("off"));
+    t.rightClick(el(j));
+    t.clickMenu("Redevenir une créature");
+    await t.painted();
+    assert.ok(!el(j).querySelector(".ptb").classList.contains("off"));
   });
 
   test("clic droit → fixer la force / endurance d'une créature à une valeur absolue", async () => {

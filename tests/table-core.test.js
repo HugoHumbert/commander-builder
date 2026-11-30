@@ -506,6 +506,69 @@ describe("journal des points de vie", () => {
   });
 });
 
+describe("devenir une créature", () => {
+  test("un artefact ou un enchantement devient une créature, avec une force / endurance choisie", () => {
+    const { s, art } = field({ art: { tl: "Artifact", pt: "" } });
+    assert.equal(Core.isCreature(art), false);
+    assert.equal(Core.ptOf(art), null);
+    act(s, "p1", { type: "animate", cids: [art.id], cr: true, p: 3, t: 3 });
+    assert.equal(Core.isCreature(art), true);
+    assert.equal(Core.ptOf(art).txt, "3/3");
+    assert.equal(Core.ptOf(art).off, false);
+    assert.match(lastLog(s), /anime .* : c'est une créature 3\/3\./);
+    // permanent : reste créature au tour suivant
+    act(s, "p1", { type: "turn" });
+    assert.equal(Core.isCreature(art), true);
+    act(s, "p1", { type: "animate", cids: [art.id], reset: true });
+    assert.equal(Core.isCreature(art), false);
+    assert.equal(art.fix, null, "la force / endurance donnée part avec");
+    assert.match(lastLog(s), /n'est plus une créature/);
+  });
+
+  test("jusqu'à la fin du tour : redevient normal au tour suivant ; sans force donnée, garde l'imprimée", () => {
+    const { s, land } = field({ land: { tl: "Land", pt: "" } });
+    const { s: s2, veh } = field({
+      veh: { tl: "Artifact — Vehicle", pt: "4/3" },
+    });
+    act(s, "p1", {
+      type: "animate",
+      cid: land.id,
+      cr: true,
+      eot: true,
+      p: 2,
+      t: 2,
+    });
+    assert.equal(Core.ptOf(land).txt, "2/2");
+    assert.match(lastLog(s), /jusqu'à la fin du tour/);
+    act(s, "p1", { type: "turn" });
+    assert.equal(Core.isCreature(land), false);
+    assert.equal(land.fix, null);
+    act(s2, "p1", { type: "animate", cid: veh.id, cr: true });
+    assert.equal(Core.ptOf(veh).txt, "4/3");
+    assert.equal(veh.fix, null);
+  });
+
+  test("une créature peut cesser d'en être une (ex. un dieu de Theros), et quitter le champ efface tout", () => {
+    const { s, god } = field({
+      god: { tl: "Legendary Enchantment Creature — God", pt: "6/5" },
+    });
+    act(s, "p1", { type: "animate", cid: god.id, cr: false });
+    assert.equal(Core.isCreature(god), false);
+    assert.equal(Core.ptOf(god).off, true);
+    assert.match(lastLog(s), /n'est plus une créature/);
+    act(s, "p1", { type: "animate", cid: god.id, reset: true });
+    assert.equal(Core.isCreature(god), true);
+    assert.match(lastLog(s), /redevient une créature/);
+    act(s, "p1", { type: "animate", cid: god.id, cr: false });
+    act(s, "p1", {
+      type: "move",
+      cid: god.id,
+      to: { pid: "p1", zone: "hand" },
+    });
+    assert.equal(god.anim, null);
+  });
+});
+
 describe("dévotion (CR 700.5)", () => {
   test("compte les symboles de mana colorés des permanents contrôlés, hybrides et phyrexians compris", () => {
     const { s, a, f } = field({
