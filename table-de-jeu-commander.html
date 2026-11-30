@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Table de jeu Commander</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
       href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Shippori+Mincho:wght@600;800&family=Inter:wght@400;500;600&display=swap"
@@ -816,6 +818,39 @@
         font-weight: 600;
         white-space: nowrap;
         cursor: pointer;
+      }
+      /* groupe de cartes identiques : une pile et le nombre de cartes */
+      .bf .card.grouped {
+        box-shadow:
+          3px 3px 0 -1px #2a2620,
+          3px 3px 0 0 #fff4,
+          6px 6px 0 -1px #2a2620,
+          6px 6px 0 0 #fff3,
+          0 4px 10px #0008;
+      }
+      .card .gcount {
+        position: absolute;
+        right: -7px;
+        top: -7px;
+        z-index: 3;
+        min-width: 1.9em;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: var(--gold, #c9a45c);
+        color: #1a160f;
+        border: 2px solid #1a160f;
+        font-size: max(11px, calc(var(--cw) / 6.5));
+        font-weight: 800;
+        text-align: center;
+        line-height: 1.25;
+        pointer-events: none;
+        box-shadow: 0 2px 6px #0009;
+      }
+      /* carte tournée d'un quart de tour : son coin haut-gauche est en haut à droite à l'écran */
+      .card.tapped .gcount {
+        right: auto;
+        left: -7px;
+        rotate: -90deg;
       }
       .ghost {
         position: fixed !important;
@@ -2813,6 +2848,7 @@
           c.att = null;
           c.crew = false;
           c.base = null;
+          c.grp = null;
         }
         // Hors du champ de bataille, une carte revient toujours à son propriétaire et un jeton disparaît.
         function place(s, c, pid, zone, pos) {
@@ -2832,6 +2868,8 @@
           }
           c.ctrl = pid;
           c.zone = zone;
+          // une carte remise dans la bibliothèque corrige une pioche ratée (CR 704.5b)
+          if (zone === "library") p.empty = false;
           const z = p.zones[zone];
           if (typeof pos === "number")
             z.splice(Math.max(0, Math.min(z.length, pos)), 0, c.id);
@@ -2883,6 +2921,8 @@
             stx: String(d.stx || "").slice(0, 240),
             // vigilance : ne s'engage pas en attaquant
             vig: !!d.vig,
+            // groupe de cartes identiques (même clé, même contrôleur, sur le champ de bataille)
+            grp: null,
             att: null,
             crew: false,
             base: null,
@@ -3014,10 +3054,81 @@
             setPos(x, host.x + 1.2 * (i + 1), host.y + (up ? -5 : 5) * (i + 1)),
           );
         }
+        // Groupe de cartes identiques : les cartes restent distinctes, elles partagent c.grp,
+        // leur contrôleur et leur position ; la table n'affiche que la dernière (grpLead).
+        function grpMembers(s, c) {
+          if (!c) return [];
+          const p = c.grp && c.zone === "battlefield" && s.players[c.ctrl];
+          if (!p) return [c];
+          return p.zones.battlefield
+            .map((id) => s.cards[id])
+            .filter((x) => x && x.grp === c.grp);
+        }
+        function grpLead(s, c) {
+          const m = grpMembers(s, c);
+          return m[m.length - 1] || c;
+        }
+        // ce qui doit être pareil pour rester dans un groupe
+        function grpSig(c) {
+          return JSON.stringify([
+            c.name,
+            c.img,
+            c.pt,
+            c.label,
+            !!c.token,
+            c.tapped,
+            c.faceDown,
+            c.side,
+            c.counters || {},
+            c.mod || null,
+            c.eot || null,
+            !!c.crew,
+            c.base || null,
+          ]);
+        }
+        // identifiants + tous les membres de leurs groupes (sans doublon)
+        function expandGrp(s, ids) {
+          const out = [],
+            seen = {};
+          ids.slice(0, 400).forEach((id) => {
+            const c = s.cards[id];
+            (c ? grpMembers(s, c).map((x) => x.id) : [id]).forEach((k) => {
+              if (!seen[k]) {
+                seen[k] = 1;
+                out.push(k);
+              }
+            });
+          });
+          return out;
+        }
+        // Une carte qui ne ressemble plus aux autres sort de son groupe (décalée pour se voir) ;
+        // un groupe réduit à une carte disparaît.
+        function grpPrune(s) {
+          s.order.forEach((pid) => {
+            const p = s.players[pid];
+            if (!p) return;
+            const by = {};
+            p.zones.battlefield.forEach((id) => {
+              const c = s.cards[id];
+              if (c && c.grp) (by[c.grp] = by[c.grp] || []).push(c);
+            });
+            for (const g in by) {
+              const m = by[g],
+                sig = grpSig(m[m.length - 1]);
+              m.forEach((c) => {
+                if (grpSig(c) !== sig) {
+                  c.grp = null;
+                  setPos(c, c.x + 9, c.y);
+                }
+              });
+              const rest = m.filter((c) => c.grp);
+              if (rest.length < 2) rest.forEach((c) => (c.grp = null));
+            }
+          });
+        }
         function targetsOf(s, a) {
           const ids = Array.isArray(a.cids) ? a.cids : [a.cid];
-          return ids
-            .slice(0, 400)
+          return expandGrp(s, ids)
             .map((id) => s.cards[id])
             .filter((c) => c && c.zone === "battlefield");
         }
@@ -3061,6 +3172,7 @@
           p.cmd = {};
           p.ctr = {};
           p.out = false;
+          p.empty = false;
           p.mull = 0;
           p.kept = false;
           draw(s, p, 7);
@@ -3072,6 +3184,7 @@
         function lethal(s, p) {
           if (p.life <= 0) return p.life + " PV";
           if (p.poison >= 10) return p.poison + " marqueurs poison";
+          if (p.empty) return "pioche dans une bibliothèque vide";
           for (const k in p.cmd || {})
             if (p.cmd[k] >= CMD_LETHAL)
               return (
@@ -3275,6 +3388,7 @@
         function apply(s, a) {
           const r = apply1(s, a);
           combatPrune(s);
+          grpPrune(s);
           return r;
         }
         function apply1(s, a) {
@@ -3519,26 +3633,89 @@
                       ".",
                   );
                 }
-                setPos(c, a.x, a.y);
-                toFront(s, c);
-                stackAtt(s, c);
+                // un groupe se déplace d'un bloc
+                grpMembers(s, c).forEach((m) => {
+                  setPos(m, a.x, a.y);
+                  toFront(s, m);
+                  stackAtt(s, m);
+                });
               }
               break;
             }
             case "posMany": {
               const moved = [];
-              (a.items || []).forEach((it) => {
+              (a.items || []).slice(0, 400).forEach((it) => {
                 const c = s.cards[it.cid];
-                if (c && c.zone === "battlefield") {
-                  setPos(c, it.x, it.y);
-                  moved.push(c);
-                }
+                if (c && c.zone === "battlefield")
+                  grpMembers(s, c).forEach((m) => {
+                    setPos(m, it.x, it.y);
+                    moved.push(m);
+                  });
               });
               moved.forEach((c) => stackAtt(s, c));
               break;
             }
+            case "group": {
+              const cs = expandGrp(s, a.cids || [])
+                .map((id) => s.cards[id])
+                .filter((c) => c && c.zone === "battlefield");
+              if (!cs.length) break;
+              const lead = cs[0],
+                sig = grpSig(lead),
+                m = cs.filter((c) => c.ctrl === lead.ctrl && grpSig(c) === sig);
+              if (m.length < 2) break;
+              const g = lead.grp || lead.id;
+              m.forEach((c) => {
+                c.grp = g;
+                setPos(c, lead.x, lead.y);
+                if (c !== lead) toFront(s, c);
+              });
+              // la carte choisie reste celle qu'on voit, au-dessus du groupe
+              toFront(s, lead);
+              say(
+                s,
+                a,
+                who +
+                  " groupe " +
+                  grpMembers(s, lead).length +
+                  " × " +
+                  shown(lead) +
+                  ".",
+              );
+              break;
+            }
+            case "ungroup": {
+              const cs = (a.cids || [])
+                .slice(0, 400)
+                .map((id) => s.cards[id])
+                .filter((c) => c && c.grp && c.zone === "battlefield");
+              if (!cs.length) break;
+              const all = grpMembers(s, cs[0]),
+                whole = cs.length >= all.length;
+              cs.forEach((c, i) => {
+                c.grp = null;
+                // posées à côté du groupe, une largeur de carte plus loin (8 par rangée)
+                const k = whole ? i : i + 1;
+                const w = c.tapped ? 13 : 9;
+                setPos(c, c.x + w * (k % 8), c.y + 18 * Math.floor(k / 8));
+                toFront(s, c);
+              });
+              say(
+                s,
+                a,
+                who +
+                  (whole
+                    ? " dégroupe les " + cs.length + " × " + shown(cs[0]) + "."
+                    : " sort " +
+                      pl(cs.length, "carte") +
+                      " " +
+                      shown(cs[0]) +
+                      " de son groupe."),
+              );
+              break;
+            }
             case "tap": {
-              (a.cids || []).forEach((id) => {
+              expandGrp(s, a.cids || []).forEach((id) => {
                 const c = s.cards[id];
                 if (c && c.zone === "battlefield")
                   c.tapped = a.v == null ? !c.tapped : !!a.v;
@@ -3557,8 +3734,18 @@
             case "draw": {
               const p = s.players[a.pid];
               if (!p) break;
-              const k = draw(s, p, a.n || 1);
-              say(s, a, p.name + " pioche " + pl(k, "carte") + ".");
+              const n = a.n || 1,
+                k = draw(s, p, n);
+              // piocher dans une bibliothèque vide fait perdre (CR 704.5b)
+              if (k < n) p.empty = true;
+              say(
+                s,
+                a,
+                p.name +
+                  " pioche " +
+                  pl(k, "carte") +
+                  (k < n ? " : bibliothèque vide !" : "."),
+              );
               break;
             }
             case "mill": {
@@ -4080,7 +4267,7 @@
               } else if (!k) break;
               else if (a.op === "att") {
                 if (k.step !== "attack" || by !== k.by) break;
-                (a.cids || []).slice(0, 400).forEach((id) => {
+                expandGrp(s, a.cids || []).forEach((id) => {
                   const c = s.cards[id];
                   if (!ok(c)) return;
                   if (a.to && !c.tapped && k.defs.indexOf(a.to) >= 0)
@@ -4090,7 +4277,7 @@
                 k.ready = {};
               } else if (a.op === "blk") {
                 if (k.step !== "block" || k.defs.indexOf(by) < 0) break;
-                (a.cids || []).slice(0, 400).forEach((id) => {
+                expandGrp(s, a.cids || []).forEach((id) => {
                   const c = s.cards[id];
                   if (!ok(c)) return;
                   if (a.on && !c.tapped && k.att[a.on] === by) k.blk[id] = a.on;
@@ -4177,6 +4364,10 @@
           powerOf: powerOf,
           combatants: combatants,
           combatDamage: combatDamage,
+          grpMembers: grpMembers,
+          grpLead: grpLead,
+          grpSig: grpSig,
+          expandGrp: expandGrp,
         };
       })();
       if (typeof module !== "undefined") module.exports = Core;
@@ -5607,6 +5798,21 @@
               ),
             ),
           );
+        if (o.bf && o.n > 1) {
+          e.classList.add("grouped");
+          e.append(
+            h(
+              "span",
+              {
+                class: "gcount",
+                title:
+                  o.n +
+                  " cartes identiques groupées (clic droit : sortir du groupe)",
+              },
+              "×" + o.n,
+            ),
+          );
+        }
         if (o.bf) {
           e.style.setProperty("--x", c.x);
           e.style.setProperty("--y", c.y);
@@ -5850,9 +6056,26 @@
           "data-bf": p.id,
           "data-drop": me() ? "battlefield" : null,
         });
+        // un groupe ne montre que sa dernière carte, avec le nombre de cartes
+        const gn = {},
+          gl = {};
         z.battlefield.forEach((id) => {
           const c = S.cards[id];
-          if (c) bf.append(cardEl(c, { bf: true, peek: c.ctrl === myId }));
+          if (c && c.grp) {
+            gn[c.grp] = (gn[c.grp] || 0) + 1;
+            gl[c.grp] = id;
+          }
+        });
+        z.battlefield.forEach((id) => {
+          const c = S.cards[id];
+          if (!c || (c.grp && gl[c.grp] !== id)) return;
+          bf.append(
+            cardEl(c, {
+              bf: true,
+              peek: c.ctrl === myId,
+              n: c.grp ? gn[c.grp] : 0,
+            }),
+          );
         });
         return h(
           "section",
@@ -6744,7 +6967,8 @@
           mine: c.ctrl === myId,
           pile: el.closest("[data-pile]:not(#handbar)"),
           mod: mod,
-          group: [c.id],
+          // une carte groupée part avec tout son groupe
+          group: Core.grpMembers(S, c).map((x) => x.id),
         };
         if (e.pointerType === "touch")
           drag.lp = setTimeout(() => {
@@ -6810,7 +7034,7 @@
             sel.size > 1 &&
             drag.c.zone === "battlefield"
           )
-            drag.group = Array.from(sel);
+            drag.group = Core.expandGrp(S, Array.from(sel));
           drag.group.forEach((id) => {
             const x = cardNode(id);
             if (x) x.style.opacity = ".3";
@@ -6826,6 +7050,8 @@
         if (dz) dz.classList.add("over");
       });
       function moveTo(ids, zone, pos) {
+        // une carte groupée emmène tout son groupe
+        ids = Core.expandGrp(S, ids);
         const to = { pid: myId, zone: zone, pos: pos };
         if (ids.length > 1) act({ type: "moveMany", cids: ids, to: to });
         else act({ type: "move", cid: ids[0], to: to });
@@ -6902,7 +7128,12 @@
         };
         const zone = dz.dataset.drop,
           c = d.c,
-          many = d.group.length > 1;
+          many = d.group.length > 1,
+          // décalage entre cartes posées ailleurs : nul à l'intérieur d'un même groupe
+          off = (id) => {
+            const x = S.cards[id];
+            return x && x.grp ? 0 : 2;
+          };
         if (zone === "battlefield" && !many && isEquip(c)) {
           const under = (
               document.elementsFromPoint
@@ -6956,8 +7187,8 @@
                 type: "move",
                 cid: id,
                 to: { pid: pid, zone: "battlefield" },
-                x: x + i * 2,
-                y: y + i * 2,
+                x: x + i * off(id),
+                y: y + i * off(id),
               }),
             );
         } else if (zone === "hand") {
@@ -7568,17 +7799,31 @@
         }
         return false;
       }
+      // carte affichée pour id : la dernière de son groupe
+      function cbLead(id) {
+        const x = S.cards[id];
+        return x ? Core.grpLead(S, x).id : id;
+      }
       // Classes et pastille d'une carte du champ de bataille engagée dans le combat.
       function combatMark(c, e) {
         const k = S.combat;
         if (!k) return;
         const pk = cbPick && (cbPick.blk === c.id || cbPick.att === c.id);
         if (pk) e.classList.add("cbpick");
-        // les attaquants sont numérotés : le bloqueur porte le numéro de celui qu'il bloque
-        const num = (id) => Object.keys(k.att).indexOf(id) + 1;
+        // les attaquants sont numérotés (un groupe compte pour un) : le bloqueur porte le
+        // numéro de celui qu'il bloque
+        const units = [];
+        Object.keys(k.att).forEach((id) => {
+          const l = cbLead(id);
+          if (units.indexOf(l) < 0) units.push(l);
+        });
+        const num = (id) => units.indexOf(cbLead(id)) + 1;
         const to = k.att[c.id];
         if (to) {
-          const nb = Object.keys(k.blk).filter((b) => k.blk[b] === c.id).length;
+          const mem = Core.grpMembers(S, c).map((x) => x.id),
+            nb = Object.keys(k.blk).filter(
+              (b) => mem.indexOf(k.blk[b]) >= 0,
+            ).length;
           e.classList.add("atk");
           e.style.setProperty("--ac", (S.players[to] || {}).color || "#d43348");
           e.append(
@@ -7917,14 +8162,26 @@
           return e && center(e);
         };
         // un attaquant non bloqué vise le joueur ; bloqué, sa flèche va vers son ou ses bloqueurs
-        const list = [];
+        // une carte groupée part de la carte affichée du groupe, et une seule flèche par trajet
+        const list = [],
+          seen = {};
         Object.keys(k.att).forEach((id, i) => {
-          const el = $('.bf .card[data-cid="' + id + '"]'),
+          const el = $('.bf .card[data-cid="' + cbLead(id) + '"]'),
             a = el && center(el),
             color = (S.players[k.att[id]] || {}).color || "#d43348",
-            blockers = Object.keys(k.blk).filter((b) => k.blk[b] === id);
+            blockers = Object.keys(k.blk)
+              .filter((b) => k.blk[b] === id)
+              .map(cbLead)
+              .filter((b) => {
+                const key = cbLead(id) + ">" + b;
+                if (seen[key]) return false;
+                return (seen[key] = true);
+              });
           if (!a) return;
-          if (!blockers.length) {
+          if (!Object.keys(k.blk).some((b) => k.blk[b] === id)) {
+            const key = cbLead(id) + ">" + k.att[id];
+            if (seen[key]) return;
+            seen[key] = true;
             const b = target(k.att[id]);
             if (b)
               list.push({
@@ -8034,6 +8291,104 @@
           eot: eot,
         });
       }
+      // cartes identiques à c sur mon champ de bataille, hors de son groupe
+      function twinsOf(c) {
+        const m = me();
+        if (!m || c.zone !== "battlefield" || c.ctrl !== myId) return [];
+        const sig = Core.grpSig(c);
+        return m.zones.battlefield.filter((id) => {
+          const x = S.cards[id];
+          return (
+            x &&
+            x !== c &&
+            (!c.grp || x.grp !== c.grp) &&
+            Core.grpSig(x) === sig
+          );
+        });
+      }
+      // Touche X : une sélection groupe ses cartes identiques ; une carte seule rejoint ses
+      // jumelles, une carte groupée sort du groupe (Maj : tout le groupe se défait).
+      function groupKey(ids, all) {
+        const c = S.cards[ids[0]];
+        if (!c || c.ctrl !== myId || c.zone !== "battlefield") return;
+        if (ids.length > 1) {
+          const by = {};
+          Core.expandGrp(S, ids).forEach((id) => {
+            const x = S.cards[id];
+            if (x && x.ctrl === myId && x.zone === "battlefield")
+              (by[Core.grpSig(x)] = by[Core.grpSig(x)] || []).push(x);
+          });
+          let n = 0;
+          Object.keys(by).forEach((k) => {
+            const l = by[k];
+            if (l.length < 2 || l.every((x) => x.grp && x.grp === l[0].grp))
+              return;
+            act({ type: "group", cids: l.map((x) => x.id) });
+            n++;
+          });
+          if (!n) toast("Aucune carte identique à grouper dans la sélection.");
+          return;
+        }
+        const g = Core.grpMembers(S, c).map((x) => x.id);
+        if (g.length > 1) act({ type: "ungroup", cids: all ? g : [g[0]] });
+        else {
+          const tw = twinsOf(c);
+          if (tw.length) act({ type: "group", cids: [c.id].concat(tw) });
+          else toast("Aucune carte identique à grouper.");
+        }
+      }
+      // Entrées « groupe » du menu d'une carte de mon champ de bataille.
+      function grpItems(c, gIds) {
+        const tw = twinsOf(c),
+          n = gIds.length,
+          out = [];
+        if (n > 1) {
+          out.push(
+            { h: "Groupe de " + n + " cartes identiques" },
+            [
+              "Sortir une carte du groupe",
+              () => act({ type: "ungroup", cids: [gIds[0]] }),
+              "X",
+            ],
+            n > 2
+              ? [
+                  "Sortir plusieurs cartes…",
+                  async () => {
+                    const k = await askN(
+                      "Combien de cartes sortir du groupe ? (sur " + n + ")",
+                      1,
+                    );
+                    if (k)
+                      act({
+                        type: "ungroup",
+                        cids: gIds.slice(0, Math.min(k, n)),
+                      });
+                  },
+                ]
+              : null,
+            [
+              "Dégrouper tout",
+              () => act({ type: "ungroup", cids: gIds }),
+              "Maj+X",
+            ],
+          );
+          if (tw.length)
+            out.push([
+              "Ajouter les cartes identiques au groupe (+" + tw.length + ")",
+              () => act({ type: "group", cids: [c.id].concat(tw) }),
+            ]);
+          out.push("-");
+        } else if (tw.length)
+          out.push(
+            [
+              "Grouper les cartes identiques (" + (tw.length + 1) + ")",
+              () => act({ type: "group", cids: [c.id].concat(tw) }),
+              "X",
+            ],
+            "-",
+          );
+        return out;
+      }
       function openCardMenu(c, x, y) {
         const m = me(),
           others = S.order.filter((id) => id !== myId);
@@ -8112,6 +8467,11 @@
                 "T",
               ],
               ["Dégager", () => act({ type: "tap", cids: group, v: false })],
+              [
+                "Grouper les cartes identiques",
+                () => groupKey(group, false),
+                "X",
+              ],
             ]
               .concat(bulkItems(group, " — " + group.length + " cartes"), ["-"])
               .concat([
@@ -8217,6 +8577,7 @@
               ],
             );
         let items;
+        const gIds = Core.grpMembers(S, c).map((x) => x.id);
         if (c.zone === "battlefield") {
           items = [
             [
@@ -8268,15 +8629,22 @@
               others.map((id) => [
                 "Donner le contrôle à " + pname(id),
                 () =>
-                  act({
-                    type: "move",
-                    cid: c.id,
-                    to: { pid: id, zone: "battlefield" },
-                    x: 40,
-                    y: 30,
-                  }),
+                  gIds.length > 1
+                    ? act({
+                        type: "moveMany",
+                        cids: gIds,
+                        to: { pid: id, zone: "battlefield" },
+                      })
+                    : act({
+                        type: "move",
+                        cid: c.id,
+                        to: { pid: id, zone: "battlefield" },
+                        x: 40,
+                        y: 30,
+                      }),
               ]),
             );
+          items = grpItems(c, gIds).concat(items);
         } else if (c.zone === "hand") {
           items = [
             ["Jouer sur le champ de bataille", () => playCard(c), "clic"],
@@ -8935,13 +9303,14 @@
         else if (k === "a") startAttack();
         else if (k === "s")
           act({ type: "shuffle", pid: myId, order: libOrder() });
-        else if (k === "n") act({ type: "turn" });
+        else if (k === "n") passTurn();
         else if (k === "?") openHelp();
         else if (k === "p") {
           const t = targets(true);
           if (t.length) act({ type: "ping", cid: t[0] });
         } else if (k === "t" && onBf.length)
           act({ type: "tap", cids: onBf, v: !S.cards[onBf[0]].tapped });
+        else if (k === "x" && onBf.length) groupKey(onBf, e.shiftKey);
         else if (k === "f" && onBf.length) act({ type: "face", cid: onBf[0] });
         else if (k === "r" && onBf.some((id) => S.cards[id].img2))
           onBf
@@ -8998,6 +9367,11 @@
           ["T", "Engager la carte survolée / la sélection"],
           ["F", "Retourner face cachée"],
           ["R", "Transformer une carte double face"],
+          [
+            "X",
+            "Grouper les cartes identiques (ex. des jetons), ou sortir une carte de son groupe",
+          ],
+          ["Maj + X", "Dégrouper tout le groupe"],
           [
             "Glisser un équipement / une aura sur une créature",
             "L'attacher (ou clic droit → Équiper)",
@@ -9441,20 +9815,28 @@
             type: "number",
             value: 1,
             min: 1,
-            max: 30,
+            max: 99,
             style: "width:70px",
-          });
+          }),
+          grpBox = h("input", { type: "checkbox", checked: true });
         const make = (d) => {
-          const n = clampN(parseInt(qty.value, 10) || 1, 1, 30),
-            used = [];
+          const n = clampN(parseInt(qty.value, 10) || 1, 1, 99),
+            used = [],
+            ids = [],
+            together = n > 1 && grpBox.checked;
+          // groupés : tous au même endroit, puis une seule pile « ×n »
+          const p0 = together ? freeSpot(d, used) : null;
           for (let i = 0; i < n; i++) {
-            const p = freeSpot(d, used);
+            const p = p0 || freeSpot(d, used),
+              id = uid();
+            ids.push(id);
             act({
               type: "token",
               pid: myId,
-              card: Object.assign({ id: uid(), x: p.x, y: p.y }, d),
+              card: Object.assign({}, d, { id: id, x: p.x, y: p.y }),
             });
           }
+          if (together) act({ type: "group", cids: ids });
           closeModal();
         };
         const cellOf = (d) => {
@@ -9544,6 +9926,16 @@
             h("button", { class: "primary", onclick: search }, "Chercher"),
             "Quantité",
             qty,
+            h(
+              "label",
+              {
+                class: "tkgrp",
+                title:
+                  "Plusieurs jetons identiques n'occupent qu'une place, avec leur nombre (clic droit pour en sortir)",
+              },
+              grpBox,
+              "groupés",
+            ),
           ),
           h(
             "div",
@@ -10391,9 +10783,23 @@
         );
       };
       $("#battack").onclick = startAttack;
-      $("#bturn").onclick = () => {
-        if (S.order.length) act({ type: "turn" });
-      };
+      $("#bturn").onclick = passTurn;
+      // Passer le tour d'un autre joueur (touche N par mégarde) demande confirmation.
+      async function passTurn() {
+        if (!S.order.length) return;
+        const t = S.players[S.turn];
+        if (
+          t &&
+          t.id !== myId &&
+          !t.out &&
+          !(await confirmBox(
+            "Ce n'est pas ton tour : passer le tour de " + t.name + " ?",
+            "Passer son tour",
+          ))
+        )
+          return;
+        act({ type: "turn" });
+      }
       $("#bend").onclick = openEnd;
       setTrim(trim);
       setLayout(side);

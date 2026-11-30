@@ -1768,3 +1768,92 @@ describe("combat", () => {
     await waitFor(() => host.run("S.combat") === null);
   });
 });
+
+describe("groupes de cartes identiques", () => {
+  test("des jetons identiques se groupent en une pile ×N, et on peut en sortir", async () => {
+    const { t } = await seated();
+    const me = t.run("myId");
+    for (let k = 0; k < 3; k++)
+      await t.act({
+        type: "token",
+        pid: me,
+        card: {
+          id: "g" + k,
+          name: "Goblin",
+          tl: "Token Creature — Goblin",
+          pt: "1/1",
+          x: 5 + k * 9,
+          y: 5,
+        },
+      });
+    await t.painted();
+    assert.equal(t.$$(".bf .card[data-cid^='g']").length, 3);
+    // clic droit : grouper les cartes identiques
+    t.rightClick(t.$('.bf .card[data-cid="g0"]'));
+    assert.ok(t.menu().includes("Grouper les cartes identiques (3)"));
+    t.clickMenu("Grouper les cartes identiques");
+    await waitFor(() => t.$(".bf .card.grouped"), { msg: "pile groupée" });
+    await t.painted();
+    assert.equal(t.$$(".bf .card[data-cid^='g']").length, 1);
+    assert.equal(t.$(".bf .card.grouped .gcount").textContent, "×3");
+    // un clic engage tout le groupe
+    press(t, t.$(".bf .card.grouped"));
+    await waitFor(
+      () => t.run(`["g0","g1","g2"].every((id) => S.cards[id].tapped)`),
+      {
+        msg: "groupe engagé",
+      },
+    );
+    await t.painted();
+    // X sur la pile survolée : une carte sort du groupe
+    t.run(`hover = document.querySelector(".bf .card.grouped")`);
+    t.run(
+      `document.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true }))`,
+    );
+    await waitFor(() => t.$$(".bf .card[data-cid^='g']").length === 2, {
+      msg: "une carte sortie",
+    });
+    assert.equal(t.$(".bf .card.grouped .gcount").textContent, "×2");
+    // menu : dégrouper tout
+    t.rightClick(t.$(".bf .card.grouped"));
+    assert.equal(t.$("#menu .mh").textContent, "Groupe de 2 cartes identiques");
+    t.clickMenu("Dégrouper tout");
+    await waitFor(() => !t.$(".bf .card.grouped"), { msg: "plus de groupe" });
+    await t.painted();
+    assert.equal(t.$$(".bf .card[data-cid^='g']").length, 3);
+  });
+});
+
+describe("tour suivant", () => {
+  test("régression : N pendant le tour d'un autre joueur demande confirmation", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    const hostId = host.run("myId");
+    assert.equal(host.run("S.turn"), hostId);
+    const key = (t) =>
+      t.run(
+        `document.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true }))`,
+      );
+    // l'invité appuie sur N pendant le tour de l'hôte : rien ne passe sans confirmation
+    key(guest);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(host.run("S.turn"), hostId);
+    assert.match(guest.$("#ask").textContent, /Ce n'est pas ton tour/);
+    guest.$("#askno").click();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(host.run("S.turn"), hostId);
+    // confirmé : le tour passe
+    key(guest);
+    await waitFor(() => guest.$("#askok"));
+    guest.$("#askok").click();
+    await waitFor(() => host.run("S.turn") !== hostId, { msg: "tour passé" });
+    // le joueur actif passe son tour sans confirmation
+    const gid = guest.run("myId");
+    assert.equal(host.run("S.turn"), gid);
+    await waitFor(() => guest.run("S.turn") === gid);
+    key(guest);
+    await waitFor(() => host.run("S.turn") === hostId, { msg: "tour rendu" });
+  });
+});

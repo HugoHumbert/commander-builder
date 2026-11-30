@@ -205,6 +205,27 @@ describe("défaite", () => {
     act(s2, "p2", { type: "life", pid: "p2", set: 0 });
     assert.equal(Core.lethal(s2, s2.players.p2), "0 PV");
   });
+
+  test("régression : piocher dans une bibliothèque vide fait perdre (CR 704.5b)", () => {
+    const s = table(2),
+      p = s.players.p1;
+    act(s, "p1", { type: "draw", pid: "p1", n: 13 });
+    assert.equal(p.zones.library.length, 0);
+    assert.equal(Core.lethal(s, p), "", "vidée, mais aucune pioche ratée");
+    act(s, "p1", { type: "draw", pid: "p1", n: 2 });
+    assert.match(lastLog(s), /bibliothèque vide/);
+    assert.equal(Core.lethal(s, p), "pioche dans une bibliothèque vide");
+    // une carte remise dans la bibliothèque (correction à la main) efface la défaite
+    act(s, "p1", {
+      type: "move",
+      cid: p.zones.hand[0],
+      to: { pid: "p1", zone: "library" },
+    });
+    assert.equal(Core.lethal(s, p), "");
+    // la repiocher normalement ne fait pas perdre
+    act(s, "p1", { type: "draw", pid: "p1", n: 1 });
+    assert.equal(Core.lethal(s, p), "");
+  });
 });
 
 describe("règles Commander", () => {
