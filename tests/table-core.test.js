@@ -506,6 +506,43 @@ describe("journal des points de vie", () => {
   });
 });
 
+describe("dévotion (CR 700.5)", () => {
+  test("compte les symboles de mana colorés des permanents contrôlés, hybrides et phyrexians compris", () => {
+    const { s, a, f } = field({
+      a: { mc: "{1}{B}{B}{R}" },
+      b: { mc: "{B/R}{B/R}" }, // hybride : compte pour les deux couleurs
+      c: { mc: "{2/W}{G/P}" }, // hybride monocolore et phyrexian
+      d: { mc: "{X}{C}{S}{3}" }, // aucun symbole coloré
+      e: { mc: "{U}", faceDown: true }, // face cachée : pas de coût
+      f: { mc: "{R}{R}", mc2: "", img2: "verso.png" },
+    });
+    assert.deepEqual(Core.devotion(s, "p1"), { W: 1, U: 0, B: 4, R: 5, G: 1 });
+    // transformée sur un verso sans coût de mana : plus de dévotion
+    f.side = 1;
+    assert.equal(Core.devotion(s, "p1").R, 3);
+    // hors du champ de bataille, ou contrôlée par un autre : ne compte pas
+    act(s, "p1", {
+      type: "move",
+      cid: a.id,
+      to: { pid: "p1", zone: "graveyard" },
+    });
+    assert.equal(Core.devotion(s, "p1").B, 2);
+    assert.deepEqual(Core.devotion(s, "p2"), { W: 0, U: 0, B: 0, R: 0, G: 0 });
+  });
+
+  test("le coût de mana passe par la carte et survit à la copie dans l'état", () => {
+    const s = Core.newState();
+    act(s, "p1", {
+      type: "join",
+      player: { id: "p1", name: "J1" },
+      cards: [{ id: "x", name: "X", mc: "{G}{G}", mc2: "{U}" }],
+      order: ["x"],
+    });
+    assert.equal(s.cards.x.mc, "{G}{G}");
+    assert.equal(s.cards.x.mc2, "{U}");
+  });
+});
+
 describe("équipements", () => {
   test("équiper ajoute le bonus, la carte suit sa créature, puis tombe quand elle part", () => {
     const { s, bear, axe } = field({

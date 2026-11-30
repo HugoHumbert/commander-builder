@@ -336,6 +336,40 @@
       .handchip b {
         color: var(--gold);
       }
+      /* dévotion : une pastille par couleur */
+      .dev {
+        gap: 7px;
+      }
+      .dev .dv {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .dev .dv i {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        border: 1px solid #0008;
+        box-shadow: inset 0 -2px 3px #0005;
+      }
+      .dev .dv[data-c="W"] i {
+        background: #f3ecd2;
+      }
+      .dev .dv[data-c="U"] i {
+        background: #4f93d6;
+      }
+      .dev .dv[data-c="B"] i {
+        background: #5b4f55;
+        border-color: #cbbfc4aa;
+      }
+      .dev .dv[data-c="R"] i {
+        background: #dc5240;
+      }
+      .dev .dv[data-c="G"] i {
+        background: #3f9a5c;
+      }
       /* main d'un adversaire : éventail de dos de cartes */
       .handchip {
         display: inline-flex;
@@ -3007,6 +3041,9 @@
             pn: String(d.pn || "").slice(0, 200),
             foil: !!d.foil,
             mv: +d.mv || 0,
+            // coût de mana (recto, verso) : sert à la dévotion
+            mc: String(d.mc || "").slice(0, 80),
+            mc2: String(d.mc2 || "").slice(0, 80),
             eqb: String(d.eqb || "").slice(0, 12),
             st: d.st | 0,
             stx: String(d.stx || "").slice(0, 240),
@@ -3132,6 +3169,25 @@
             star: star && !bs,
             fixed: !!c.fix,
           };
+        }
+        // Dévotion (CR 700.5) : symboles de mana de chaque couleur dans les coûts des
+        // permanents contrôlés ; un hybride compte pour chacune de ses couleurs.
+        const COLORS = ["W", "U", "B", "R", "G"];
+        function devotion(s, pid) {
+          const out = { W: 0, U: 0, B: 0, R: 0, G: 0 },
+            p = s.players[pid];
+          if (!p) return out;
+          p.zones.battlefield.forEach((id) => {
+            const c = s.cards[id];
+            if (!c || c.faceDown) return;
+            const mc = String((c.side && c.img2 ? c.mc2 : c.mc) || "");
+            (mc.match(/\{[^}]+\}/g) || []).forEach((sym) =>
+              COLORS.forEach((k) => {
+                if (sym.indexOf(k) >= 0) out[k]++;
+              }),
+            );
+          });
+          return out;
         }
         function powerOf(c, s) {
           const v = ptOf(c, s);
@@ -4501,6 +4557,7 @@
           lethal: lethal,
           ptOf: ptOf,
           faceName: faceName,
+          devotion: devotion,
           cardName: cardName,
           faceTl: faceTl,
           isCreature: isCreature,
@@ -6189,6 +6246,7 @@
               )
             : null,
           ctrTags,
+          devEl(p),
           h(
             "button",
             { class: "more", "data-more": p.id, title: "Options du joueur" },
@@ -6249,6 +6307,32 @@
               pileEl(p, "graveyard", mine),
               pileEl(p, "exile", mine),
             ),
+          ),
+        );
+      }
+      // Dévotion de chaque couleur (seulement celles qui comptent), calculée par Core.devotion.
+      const DEV_NAMES = {
+        W: "au blanc",
+        U: "au bleu",
+        B: "au noir",
+        R: "au rouge",
+        G: "au vert",
+      };
+      function devEl(p) {
+        const d = Core.devotion(S, p.id),
+          ks = Object.keys(DEV_NAMES).filter((k) => d[k]);
+        if (!ks.length) return null;
+        return h(
+          "span",
+          {
+            class: "grp dev",
+            "data-dev": p.id,
+            title:
+              "Dévotion (symboles de mana des permanents) : " +
+              ks.map((k) => DEV_NAMES[k] + " " + d[k]).join(", "),
+          },
+          ks.map((k) =>
+            h("span", { class: "dv", "data-c": k }, h("i", {}), String(d[k])),
           ),
         );
       }
@@ -6805,15 +6889,20 @@
 
       /* ---------- Zoom du plateau (propre à chaque joueur) et loupe de l'aperçu ---------- */
       const ZMIN = 0.4,
-        ZMAX = 1.5;
+        ZMAX = 3;
       let bz = 1;
       function setZoom(z) {
-        bz = Math.round(clampN(+z || 1, ZMIN, ZMAX) * 10) / 10;
+        bz = Math.round(clampN(+z || 1, ZMIN, ZMAX) * 20) / 20;
         document.documentElement.style.setProperty("--bz", bz);
         $("#bzval").textContent = Math.round(bz * 100) + " %";
         $("#bzout").disabled = bz <= ZMIN;
         $("#bzin").disabled = bz >= ZMAX;
         store("cmdtable-zoom", bz === 1 ? null : bz);
+      }
+      // pas de 10 % jusqu'à 150 %, puis de 25 % (le zoom monte jusqu'à 300 %)
+      function zoomStep(dir) {
+        const big = dir > 0 ? bz >= 1.5 : bz > 1.5;
+        setZoom(bz + dir * (big ? 0.25 : 0.1));
       }
       // Maintenir Z au-dessus d'une carte : l'aperçu grossit la zone sous la souris.
       let loupeOn = false,
@@ -7078,7 +7167,7 @@
           if (!e.ctrlKey || $("#app").hidden) return;
           if (!(e.target.closest && e.target.closest("#table"))) return;
           e.preventDefault();
-          setZoom(bz + (e.deltaY < 0 ? 0.1 : -0.1));
+          zoomStep(e.deltaY < 0 ? 1 : -1);
         },
         { passive: false },
       );
@@ -7879,6 +7968,7 @@
           name: Core.faceName(c),
           foil: c.foil,
           mv: c.mv,
+          mc: c.side && c.img2 ? c.mc2 : c.mc,
           eqb: c.eqb,
           st: c.st,
           stx: c.stx,
@@ -10632,6 +10722,8 @@
           const ot = d.oracle_text || f0.oracle_text || "";
           v.parts = partsOf(d);
           v.mv = d.cmc != null ? d.cmc : f0.cmc || 0;
+          v.mc = d.mana_cost || f0.mana_cost || "";
+          v.mc2 = f[1] ? f[1].mana_cost || "" : "";
           v.eqb = eqbOf(ot);
           v.st = /spacecraft/i.test(v.tl) ? stationOf(ot) : 0;
           v.stx = starTxt(v.pt, ot);
@@ -10675,6 +10767,8 @@
           e.pt2 = v ? v.pt2 : null;
           e.name2 = v ? v.name2 : "";
           e.mv = v ? v.mv : 0;
+          e.mc = v ? v.mc : "";
+          e.mc2 = v ? v.mc2 : "";
           e.parts = v ? v.parts : [];
           e.eqb = v ? v.eqb : "";
           e.st = v ? v.st : 0;
@@ -10997,6 +11091,8 @@
                 cmd: en.cmd,
                 foil: en.foil,
                 mv: en.mv,
+                mc: en.mc,
+                mc2: en.mc2,
                 eqb: en.eqb,
                 st: en.st,
                 stx: en.stx,
@@ -11226,8 +11322,8 @@
       };
       $("#bhelp").onclick = openHelp;
       $("#bleave").onclick = leaveTable;
-      $("#bzout").onclick = () => setZoom(bz - 0.1);
-      $("#bzin").onclick = () => setZoom(bz + 0.1);
+      $("#bzout").onclick = () => zoomStep(-1);
+      $("#bzin").onclick = () => zoomStep(1);
       $("#bzval").onclick = () => setZoom(1);
       setZoom(store("cmdtable-zoom") || 1);
       $("#bhome").onclick = goHome;

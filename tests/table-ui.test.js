@@ -674,6 +674,24 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     assert.ok(!el(l).querySelector(".ptb").classList.contains("star"));
   });
 
+  test("la dévotion de chaque couleur s'affiche dans l'en-tête du joueur, tirée du coût de mana Scryfall", async () => {
+    const { t, put } = await rules();
+    const dev = () => t.$(`[data-dev="${t.run("myId")}"]`);
+    assert.equal(dev(), null, "rien sur le champ : pas de dévotion");
+    assert.equal(cardsNamed(t, JUDITH)[0].mc, "{1}{B}{R}");
+    await put(JUDITH, 20);
+    assert.equal(
+      [...dev().querySelectorAll(".dv")]
+        .map((e) => e.dataset.c + e.textContent)
+        .join(" "),
+      "B1 R1",
+    );
+    assert.match(dev().title, /au noir 1, au rouge 1/);
+    // une carte sans symbole coloré ne change rien
+    await put("Bonesplitter", 40);
+    assert.match(dev().textContent, /^11$/);
+  });
+
   test("clic droit → fixer la force / endurance d'une créature à une valeur absolue", async () => {
     const { t, put, el } = await rules();
     const j = await put(JUDITH, 30);
@@ -1041,6 +1059,33 @@ describe("plateau", () => {
     t.$("#bzval").click();
     assert.equal(t.$("#bzval").textContent, "100 %");
     assert.equal(t.run("localStorage.getItem('cmdtable-zoom')"), null);
+    // zoom avant : par 10 % jusqu'à 150 %, puis par 25 % jusqu'à 300 %
+    const seen = [];
+    for (let i = 0; i < 12; i++) {
+      t.$("#bzin").click();
+      seen.push(t.$("#bzval").textContent);
+    }
+    assert.deepEqual(seen, [
+      "110 %",
+      "120 %",
+      "130 %",
+      "140 %",
+      "150 %",
+      "175 %",
+      "200 %",
+      "225 %",
+      "250 %",
+      "275 %",
+      "300 %",
+      "300 %",
+    ]);
+    assert.ok(t.$("#bzin").disabled, "maximum");
+    assert.ok(spots().length === 15, "on trouve toujours de la place");
+    t.$("#bzout").click();
+    assert.equal(t.$("#bzval").textContent, "275 %");
+    for (let i = 0; i < 6; i++) t.$("#bzout").click();
+    assert.equal(t.$("#bzval").textContent, "140 %");
+    t.$("#bzval").click();
 
     const t2 = await open({ local: { "cmdtable-zoom": 0.7 } });
     assert.equal(
