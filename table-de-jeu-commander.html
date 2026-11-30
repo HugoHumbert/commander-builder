@@ -1499,6 +1499,192 @@
       #mullbar small {
         color: var(--mute);
       }
+      /* combat : barre au-dessus de la main, pastilles sur les cartes */
+      #combatbar {
+        position: absolute;
+        left: 50%;
+        bottom: calc(100% + 8px);
+        translate: -50% 0;
+        z-index: 21;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        max-width: calc(100vw - 24px);
+        padding: 5px 6px 5px 12px;
+        border-radius: 22px;
+        background: #000e;
+        border: 1px solid var(--blood2, #c23);
+        box-shadow: 0 6px 20px #000;
+        white-space: nowrap;
+        font-size: 13px;
+      }
+      #combatbar .cbt {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #combatbar .cbt .ico {
+        width: 17px;
+        height: 17px;
+        color: #ff6b5b;
+      }
+      #combatbar small,
+      #combatbar .cbh {
+        color: var(--mute);
+      }
+      #combatbar .cbh {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+      }
+      #combatbar .cbx,
+      #combatbar .cbr {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+      }
+      #combatbar .pill.on,
+      .cbpls .pill.on {
+        background: color-mix(in srgb, var(--pc) 45%, #000);
+        border-color: var(--pc);
+      }
+      .cbready {
+        padding: 1px 8px;
+        border-radius: 12px;
+        border: 1px solid color-mix(in srgb, var(--pc) 60%, transparent);
+        color: var(--mute);
+        font-size: 12px;
+      }
+      .cbready.on {
+        color: #fff;
+        background: color-mix(in srgb, var(--pc) 35%, transparent);
+      }
+      #combatbar #cbok.on {
+        border-color: #5fae7a;
+        color: #9be0ae;
+      }
+      .cbask {
+        display: grid;
+        gap: 14px;
+      }
+      .cbpls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .cbask .row {
+        display: flex;
+        justify-content: flex-end;
+      }
+      /* attaquant : contour à la couleur du joueur attaqué */
+      .bf .card.atk {
+        box-shadow:
+          0 0 0 2px var(--ac, #ff5a48),
+          0 0 14px var(--ac, #ff3b2a);
+      }
+      /* joueur attaqué : en-tête cerclé de sa couleur */
+      .board.cbdef .bhead {
+        box-shadow:
+          inset 0 0 0 2px var(--pc),
+          0 0 18px color-mix(in srgb, var(--pc) 70%, transparent);
+      }
+      #cbarrows {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100vw;
+        height: 100vh;
+        pointer-events: none;
+        z-index: 80;
+        overflow: visible;
+      }
+      #cbarrows .arw path {
+        fill: none;
+        stroke: var(--ac);
+        stroke-width: 3.5;
+        stroke-linecap: round;
+        stroke-dasharray: 11 7;
+        animation: cbflow 0.8s linear infinite;
+        filter: drop-shadow(0 0 3px #000);
+      }
+      #cbarrows .arw polygon {
+        fill: var(--ac);
+        stroke: #000a;
+        stroke-width: 1;
+      }
+      @keyframes cbflow {
+        to {
+          stroke-dashoffset: -18;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #cbarrows .arw path {
+          animation: none;
+        }
+      }
+      .bf .card.blk {
+        box-shadow:
+          0 0 0 2px #6fb7ff,
+          0 0 14px #3b8cff99;
+      }
+      .bf .card.cbcan {
+        outline: 2px dashed #ffffff55;
+        outline-offset: 2px;
+        cursor: crosshair;
+      }
+      .bf .card.cbpick {
+        outline: 3px solid var(--gold);
+        outline-offset: 3px;
+      }
+      .cbtag {
+        position: absolute;
+        left: 50%;
+        top: -9px;
+        translate: -50% 0;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        max-width: 260%;
+        padding: 1px 7px 1px 5px;
+        border-radius: 10px;
+        font-size: 10.5px;
+        font-weight: 700;
+        line-height: 15px;
+        white-space: nowrap;
+        overflow: hidden;
+        color: #fff;
+        pointer-events: none;
+        background: color-mix(in srgb, var(--pc, #c23) 70%, #000);
+        border: 1px solid var(--ac, #ff5a48);
+      }
+      .cbtag.blk {
+        background: #173a66;
+        border-color: #6fb7ff;
+      }
+      .cbtag .ico {
+        width: 11px;
+        height: 11px;
+        flex: none;
+      }
+      .cbtag span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      /* carte engagée (tournée de 90°) : la pastille reste au-dessus, à l'horizontale */
+      .card.tapped .cbtag {
+        left: -9px;
+        top: 50%;
+        translate: -50% -50%;
+        rotate: -90deg;
+        transform-origin: 50% 50%;
+      }
+      .cbtag b {
+        font-weight: 800;
+      }
+      #top #battack.on {
+        color: #ff8a7a;
+      }
       .grid .cell.pick .card {
         outline: 3px solid var(--gold);
         outline-offset: 2px;
@@ -1628,6 +1814,7 @@
       }
       /* barre étroite : icônes seules pour les commandes secondaires */
       @media (max-width: 1780px) {
+        #battack .lb,
         #buntap .lb,
         #bdice .lb,
         #blog .lb,
@@ -2391,6 +2578,19 @@
         />
       </symbol>
       <symbol
+        id="i-shield"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path
+          d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"
+        />
+      </symbol>
+      <symbol
         id="i-crown"
         viewBox="0 0 24 24"
         fill="none"
@@ -2494,6 +2694,7 @@
         <button id="bdeck" class="primary">Charger un deck</button>
         <button id="btoken">Jeton</button>
         <button id="bdice">Dés</button>
+        <button id="battack" title="Déclarer une attaque (A)">Attaquer</button>
         <button id="buntap" title="Dégager tous mes permanents (U)">
           Dégager tout
         </button>
@@ -2680,6 +2881,8 @@
             eqb: String(d.eqb || "").slice(0, 12),
             st: d.st | 0,
             stx: String(d.stx || "").slice(0, 240),
+            // vigilance : ne s'engage pas en attaquant
+            vig: !!d.vig,
             att: null,
             crew: false,
             base: null,
@@ -2936,7 +3139,145 @@
           );
         }
 
+        // Combat : s.combat = { by (attaquant), step: attack | block | damage, defs (joueurs
+        // attaqués), att { créature: joueur attaqué }, blk { bloqueur: attaquant bloqué },
+        // ready { joueur: true }, tapped (engagées par l'attaque), dealt (blessures infligées) }.
+        // On passe à l'étape suivante quand tous les joueurs concernés sont prêts.
+        function combatants(s) {
+          const k = s.combat;
+          if (!k) return [];
+          return [k.by]
+            .concat(k.defs)
+            .filter((id) => s.players[id] && !s.players[id].out);
+        }
+        function plist(s, ids) {
+          const n = ids.map((id) => (s.players[id] || {}).name || "?");
+          return n.length > 1
+            ? n.slice(0, -1).join(", ") + " et " + n[n.length - 1]
+            : n[0] || "";
+        }
+        // Une carte qui quitte le champ de bataille (ou change de contrôleur) sort du combat.
+        function combatPrune(s) {
+          const k = s.combat;
+          if (!k) return;
+          if (!s.players[k.by] || s.players[k.by].out) {
+            s.combat = null;
+            return;
+          }
+          k.defs = k.defs.filter((id) => s.players[id] && !s.players[id].out);
+          if (!k.defs.length) {
+            s.combat = null;
+            return;
+          }
+          for (const id in k.att) {
+            const c = s.cards[id];
+            if (
+              !c ||
+              c.zone !== "battlefield" ||
+              c.ctrl !== k.by ||
+              k.defs.indexOf(k.att[id]) < 0
+            )
+              delete k.att[id];
+          }
+          for (const id in k.blk) {
+            const c = s.cards[id];
+            if (
+              !c ||
+              c.zone !== "battlefield" ||
+              !k.att[k.blk[id]] ||
+              k.att[k.blk[id]] !== c.ctrl
+            )
+              delete k.blk[id];
+          }
+        }
+        // Blessures des attaquants non bloqués : { joueur: { n, cmd: { commandant: n } } }
+        function combatDamage(s) {
+          const k = s.combat,
+            out = {};
+          if (!k) return out;
+          const blocked = {};
+          for (const b in k.blk) blocked[k.blk[b]] = true;
+          for (const id in k.att) {
+            const c = s.cards[id];
+            if (!c || blocked[id]) continue;
+            const n = powerOf(c, s),
+              d = out[k.att[id]] || (out[k.att[id]] = { n: 0, cmd: {} });
+            d.n += n;
+            if (c.cmd && n) d.cmd[c.id] = (d.cmd[c.id] || 0) + n;
+          }
+          return out;
+        }
+        function combatStep(s, a, who) {
+          const k = s.combat;
+          const by = s.players[k.by];
+          if (k.step === "attack") {
+            const ids = Object.keys(k.att);
+            if (!ids.length) {
+              s.combat = null;
+              say(s, a, by.name + " n'attaque avec aucune créature.");
+              return;
+            }
+            ids.forEach((id) => {
+              const c = s.cards[id];
+              if (!c.tapped && !c.vig) {
+                c.tapped = true;
+                k.tapped.push(id);
+              }
+            });
+            k.step = "block";
+            say(
+              s,
+              a,
+              by.name +
+                " attaque " +
+                k.defs
+                  .filter((d) => ids.some((id) => k.att[id] === d))
+                  .map(
+                    (d) =>
+                      s.players[d].name +
+                      " avec " +
+                      names(
+                        ids
+                          .filter((id) => k.att[id] === d)
+                          .map((id) => s.cards[id]),
+                      ),
+                  )
+                  .join(", ") +
+                ".",
+            );
+          } else if (k.step === "block") {
+            const bl = Object.keys(k.blk);
+            k.step = "damage";
+            if (!bl.length) say(s, a, "Aucune créature ne bloque.");
+            Object.keys(k.att).forEach((aid) => {
+              const bs = bl
+                .filter((b) => k.blk[b] === aid)
+                .map((b) => s.cards[b]);
+              if (bs.length)
+                say(
+                  s,
+                  a,
+                  s.players[bs[0].ctrl].name +
+                    " bloque " +
+                    shown(s.cards[aid]) +
+                    " avec " +
+                    names(bs) +
+                    ".",
+                );
+            });
+          } else {
+            s.combat = null;
+            say(s, a, "Fin du combat.");
+            return;
+          }
+          k.ready = {};
+        }
         function apply(s, a) {
+          const r = apply1(s, a);
+          combatPrune(s);
+          return r;
+        }
+        function apply1(s, a) {
           const me = s.players[a.by];
           const who = me ? me.name : "Quelqu'un";
           switch (a.type) {
@@ -3034,6 +3375,7 @@
                 resetPlayer(s, s.players[id], (a.orders || {})[id]),
               );
               s.over = null;
+              s.combat = null;
               s.turnNo = s.order.length ? 1 : 0;
               s.turn = s.players[a.first] ? a.first : s.order[0] || null;
               say(
@@ -3679,6 +4021,7 @@
               const pid = s.players[a.pid] ? a.pid : nextTurn(s, s.turn);
               if (!pid) break;
               s.turn = pid;
+              s.combat = null;
               s.turnNo = a.first ? 1 : (s.turnNo || 0) + 1;
               // fin du tour : les bonus « jusqu'à la fin du tour » disparaissent
               for (const id in s.cards) {
@@ -3702,6 +4045,107 @@
                   names.join(", ") +
                   ".",
               );
+              break;
+            }
+            case "combat": {
+              const k = s.combat,
+                by = a.by;
+              const ok = (c) =>
+                c && c.zone === "battlefield" && c.ctrl === by && isCreature(c);
+              if (a.op === "start") {
+                if (k || !me || me.out) break;
+                const defs = (a.defs || []).filter(
+                  (id, i, l) =>
+                    id !== by &&
+                    s.players[id] &&
+                    !s.players[id].out &&
+                    l.indexOf(id) === i,
+                );
+                if (!defs.length) break;
+                s.combat = {
+                  by: by,
+                  step: "attack",
+                  defs: defs,
+                  att: {},
+                  blk: {},
+                  ready: {},
+                  tapped: [],
+                  dealt: false,
+                };
+                say(
+                  s,
+                  a,
+                  who + " passe à l'attaque contre " + plist(s, defs) + ".",
+                );
+              } else if (!k) break;
+              else if (a.op === "att") {
+                if (k.step !== "attack" || by !== k.by) break;
+                (a.cids || []).slice(0, 400).forEach((id) => {
+                  const c = s.cards[id];
+                  if (!ok(c)) return;
+                  if (a.to && !c.tapped && k.defs.indexOf(a.to) >= 0)
+                    k.att[id] = a.to;
+                  else delete k.att[id];
+                });
+                k.ready = {};
+              } else if (a.op === "blk") {
+                if (k.step !== "block" || k.defs.indexOf(by) < 0) break;
+                (a.cids || []).slice(0, 400).forEach((id) => {
+                  const c = s.cards[id];
+                  if (!ok(c)) return;
+                  if (a.on && !c.tapped && k.att[a.on] === by) k.blk[id] = a.on;
+                  else delete k.blk[id];
+                });
+                k.ready = {};
+              } else if (a.op === "ready") {
+                const cs = combatants(s);
+                if (cs.indexOf(by) < 0) break;
+                if (a.v === false) delete k.ready[by];
+                else k.ready[by] = true;
+                if (cs.every((id) => k.ready[id])) combatStep(s, a, who);
+              } else if (a.op === "dmg") {
+                if (k.step !== "damage" || by !== k.by || k.dealt) break;
+                const d = combatDamage(s);
+                k.dealt = true;
+                const parts = [];
+                Object.keys(d).forEach((pid) => {
+                  const p = s.players[pid];
+                  if (!p || !d[pid].n) return;
+                  p.life -= d[pid].n;
+                  p.cmd = p.cmd || {};
+                  let nc = 0;
+                  for (const cid in d[pid].cmd) {
+                    p.cmd[cid] = (p.cmd[cid] || 0) + d[pid].cmd[cid];
+                    nc += d[pid].cmd[cid];
+                  }
+                  parts.push(
+                    p.name +
+                      " (" +
+                      d[pid].n +
+                      (nc ? ", dont " + nc + " de commandant" : "") +
+                      ")",
+                  );
+                });
+                say(
+                  s,
+                  a,
+                  parts.length
+                    ? who +
+                        " inflige ses blessures de combat : " +
+                        parts.join(", ") +
+                        "."
+                    : "Aucune blessure de combat à infliger.",
+                );
+              } else if (a.op === "cancel") {
+                if (by !== k.by) break;
+                if (!k.dealt)
+                  k.tapped.forEach((id) => {
+                    const c = s.cards[id];
+                    if (c && c.zone === "battlefield") c.tapped = false;
+                  });
+                s.combat = null;
+                say(s, a, who + " annule son attaque.");
+              }
               break;
             }
             case "ping":
@@ -3731,6 +4175,8 @@
           isCreature: isCreature,
           attachedTo: attachedTo,
           powerOf: powerOf,
+          combatants: combatants,
+          combatDamage: combatDamage,
         };
       })();
       if (typeof module !== "undefined") module.exports = Core;
@@ -3771,6 +4217,7 @@
       function decorate() {
         [
           ["#bdeck", "book"],
+          ["#battack", "swords"],
           ["#buntap", "untap"],
           ["#btoken", "coin"],
           ["#bdice", "dice"],
@@ -4916,6 +5363,8 @@
         store("cmdtable-pipe", pipeOn || null);
       }
       function fx(a) {
+        const st0 = cbStep;
+        cbStep = S.combat ? S.combat.step : null;
         if (pipeOn && a.type !== "online" && Date.now() - pipeAt > 250) {
           pipeAt = Date.now();
           sfx("pipe");
@@ -5015,6 +5464,24 @@
           case "endGame":
             sfx("end");
             break;
+          case "combat": {
+            const k = S.combat;
+            if (a.op === "dmg") sfx("down");
+            else if (cbStep !== st0) {
+              sfx(cbStep ? "turn" : "tick");
+              if (cbStep === "attack")
+                banner(
+                  k.defs.indexOf(myId) >= 0
+                    ? pname(k.by) + " t'attaque !"
+                    : pname(k.by) + " attaque",
+                );
+              else if (cbStep === "block") banner("Déclaration des bloqueurs");
+              else if (cbStep === "damage") banner("Blessures de combat");
+              else
+                banner(a.op === "cancel" ? "Attaque annulée" : "Fin du combat");
+            } else sfx("tick");
+            break;
+          }
         }
       }
       function banner(text) {
@@ -5120,6 +5587,7 @@
           if (c.label) e.append(h("div", { class: "lbl" }, c.label));
           const pb = o.bf && ptBadge(c);
           if (pb) e.append(pb);
+          if (o.bf) combatMark(c, e);
         }
         const ks = Object.keys(c.counters || {});
         if (ks.length && o.bf)
@@ -5394,7 +5862,8 @@
               (mine ? " me" : "") +
               (S.turn === p.id ? " active" : "") +
               (p.out ? " out" : "") +
-              (p.online ? "" : " offline"),
+              (p.online ? "" : " offline") +
+              (S.combat && S.combat.defs.indexOf(p.id) >= 0 ? " cbdef" : ""),
             style: "--pc:" + p.color,
             "data-board": p.id,
           },
@@ -5577,7 +6046,7 @@
               ),
             );
           }
-          if (!n)
+          if (!n && !S.combat)
             hb.append(
               h(
                 "span",
@@ -5586,6 +6055,9 @@
               ),
             );
         }
+        const cb = combatBar();
+        if (cb) hb.append(cb);
+        if (S.combat && !arrowRaf) arrowRaf = requestAnimationFrame(arrowLoop);
         const on = S.order.filter((id) => S.players[id].online).length,
           off = S.order.length - on;
         $("#pcount").textContent =
@@ -5603,6 +6075,8 @@
         ["#buntap", "#btoken", "#bturn", "#bend"].forEach((s) => {
           $(s).disabled = !m;
         });
+        $("#battack").disabled = !m || m.out || !!S.combat;
+        $("#battack").classList.toggle("on", !!S.combat);
         const sig =
           S.log.length +
           ":" +
@@ -5642,12 +6116,25 @@
           const c = S.cards[id];
           prev.set(id, { loc: loc(c), tapped: c.tapped });
         });
+        // la carte survolée vient d'être reconstruite : on suit la nouvelle (dans la main,
+        // c'est la carte soulevée, pas forcément celle sous la souris), aperçu compris
         if (hover && !hover.isConnected) {
-          const again =
-            hover.dataset.cid &&
-            $('.card[data-cid="' + hover.dataset.cid + '"]:hover');
-          if (again) hover = again;
-          else hidePreview();
+          const id = hover.dataset.cid,
+            again =
+              id &&
+              ((handLift === id &&
+                $('#handbar .card[data-cid="' + id + '"]')) ||
+                $('.card[data-cid="' + id + '"]:hover'));
+          if (again) {
+            const shown = $("#preview").style.display === "block";
+            hover = again;
+            clearTimeout(pvT);
+            if (shown && !loupeOn) showPreview(again);
+            else if (!shown)
+              pvT = setTimeout(() => {
+                if (hover === again) showPreview(again);
+              }, 140);
+          } else hidePreview();
         }
       }
       function paintOver() {
@@ -5962,7 +6449,7 @@
         mouseX = e.clientX;
         mouseY = e.clientY;
         if (loupeOn) loupeMove();
-        handHover(e.clientX, e.clientY);
+        handHover(e.clientX, e.clientY, e.target);
       });
       // Main en éventail : la carte soulevée dépend de la position de la souris sur les cartes
       // au repos (offsetLeft ignore les transformations), sinon la carte qui monte échappe
@@ -5982,10 +6469,14 @@
         });
         return pick;
       }
-      function handHover(x, y) {
-        const el = handPick(x, y),
+      function handHover(x, y, t) {
+        // au-dessus des barres de mulligan / de combat : pas de carte soulevée
+        const bar = t && t.closest && t.closest("#mullbar,#combatbar");
+        const el = bar ? null : handPick(x, y),
           id = el ? el.dataset.cid : null;
-        if (id === handLift) return;
+        // même carte soulevée : rien à faire, sauf si son aperçu a été fermé entre-temps
+        if (id === handLift && (!el || hover === el)) return;
+        if (el && $("#menu").style.display === "block") return;
         handLift = id;
         $$("#handbar .card.lift").forEach((c) => c.classList.remove("lift"));
         if (!el) return;
@@ -6325,12 +6816,10 @@
             if (x) x.style.opacity = ".3";
           });
         }
-        drag.ghost.style.transform =
-          "translate(" +
-          (e.clientX - drag.ox) +
-          "px," +
-          (e.clientY - drag.oy) +
-          "px)";
+        // propriété `translate` (appliquée avant `rotate`) : avec `transform`, le décalage
+        // d'une carte engagée serait tourné de 90° et le fantôme partirait hors de l'écran
+        drag.ghost.style.translate =
+          e.clientX - drag.ox + "px " + (e.clientY - drag.oy) + "px";
         $$(".over").forEach((x) => x.classList.remove("over"));
         const t = document.elementFromPoint(e.clientX, e.clientY);
         const dz = t && t.closest("[data-drop]");
@@ -6515,6 +7004,7 @@
           else toast("Cette carte ne convient pas.");
           return;
         }
+        if (!d.mod && combatClick(d)) return;
         if (d.pile) {
           const a = d.pile.dataset.pile.split(":");
           pileClick(a[0], a[1]);
@@ -6796,6 +7286,7 @@
           eqb: c.eqb,
           st: c.st,
           stx: c.stx,
+          vig: c.vig,
           img: c.side && c.img2 ? c.img2 : c.img,
           label: c.label,
           pt: c.side && c.pt2 != null ? c.pt2 : c.pt,
@@ -6948,6 +7439,548 @@
         act({ type: "base", cid: c.id, p: p, t: t });
       }
       // Choisir une carte du plateau d'un clic (équiper, stationner…).
+      /* ---------- Combat ---------- */
+      // cbTarget : joueur visé par les prochains clics de l'attaquant ;
+      // cbPick : moitié d'un blocage en cours { blk } (ma créature) ou { att } (l'attaquant).
+      let cbTarget = null,
+        cbPick = null,
+        cbStep = null;
+      function startAttack() {
+        const m = me();
+        if (!m || m.out) return;
+        if (S.combat) return toast("Un combat est déjà en cours.");
+        const opps = S.order.filter((id) => id !== myId && !S.players[id].out);
+        if (!opps.length) return toast("Personne à attaquer.");
+        if (opps.length === 1)
+          return act({ type: "combat", op: "start", defs: opps });
+        const chosen = new Set();
+        const go = h(
+          "button",
+          {
+            class: "primary",
+            id: "cbgo",
+            disabled: true,
+            onclick: () => {
+              closeModal();
+              act({
+                type: "combat",
+                op: "start",
+                defs: opps.filter((id) => chosen.has(id)),
+              });
+            },
+          },
+          "Attaquer",
+        );
+        const pills = h(
+          "div",
+          { class: "cbpls" },
+          opps.map((id) =>
+            h(
+              "button",
+              {
+                class: "pill",
+                "data-def": id,
+                style: "--pc:" + S.players[id].color,
+                onclick: (e) => {
+                  if (chosen.has(id)) chosen.delete(id);
+                  else chosen.add(id);
+                  e.currentTarget.classList.toggle("on", chosen.has(id));
+                  go.disabled = !chosen.size;
+                },
+              },
+              S.players[id].name,
+            ),
+          ),
+          h(
+            "button",
+            {
+              class: "pill",
+              onclick: () => {
+                opps.forEach((id) => chosen.add(id));
+                $$(".cbpls [data-def]").forEach((b) => b.classList.add("on"));
+                go.disabled = false;
+              },
+            },
+            "Tout le monde",
+          ),
+        );
+        openModal(
+          "Qui attaques-tu ?",
+          h("div", { class: "cbask" }, pills, h("div", { class: "row" }, go)),
+          { small: true },
+        );
+      }
+      // Clic sur une carte du champ de bataille pendant un combat : vrai si le clic est pris.
+      function combatClick(d) {
+        const k = S.combat,
+          c = d.c;
+        if (!k || !c || c.zone !== "battlefield" || d.pile) return false;
+        if (k.step === "attack" && k.by === myId && d.mine) {
+          if (!Core.isCreature(c)) return false;
+          const to = k.defs.indexOf(cbTarget) >= 0 ? cbTarget : k.defs[0],
+            ids = (
+              sel.has(c.id) && sel.size > 1 ? Array.from(sel) : [c.id]
+            ).filter((id) => Core.isCreature(S.cards[id]));
+          if (k.att[c.id] === to)
+            act({ type: "combat", op: "att", cids: ids, to: null });
+          else if (c.tapped)
+            toast("Une créature engagée ne peut pas attaquer.");
+          else act({ type: "combat", op: "att", cids: ids, to: to });
+          return true;
+        }
+        if (k.step === "block" && k.defs.indexOf(myId) >= 0) {
+          const mineAtt = Object.keys(k.att).filter((id) => k.att[id] === myId);
+          if (d.mine && Core.isCreature(c)) {
+            if (k.blk[c.id]) {
+              act({ type: "combat", op: "blk", cids: [c.id], on: null });
+              cbPick = null;
+            } else if (c.tapped)
+              toast("Une créature engagée ne peut pas bloquer.");
+            else if (!mineAtt.length) toast("Aucune créature ne t'attaque.");
+            else if (cbPick && cbPick.att) {
+              act({ type: "combat", op: "blk", cids: [c.id], on: cbPick.att });
+              cbPick = null;
+            } else if (mineAtt.length === 1) {
+              act({ type: "combat", op: "blk", cids: [c.id], on: mineAtt[0] });
+              cbPick = null;
+            } else {
+              cbPick = cbPick && cbPick.blk === c.id ? null : { blk: c.id };
+              render();
+            }
+            return true;
+          }
+          if (k.att[c.id] === myId) {
+            if (cbPick && cbPick.blk) {
+              act({
+                type: "combat",
+                op: "blk",
+                cids: [cbPick.blk],
+                on: c.id,
+              });
+              cbPick = null;
+            } else {
+              cbPick = cbPick && cbPick.att === c.id ? null : { att: c.id };
+              render();
+            }
+            return true;
+          }
+          return false;
+        }
+        return false;
+      }
+      // Classes et pastille d'une carte du champ de bataille engagée dans le combat.
+      function combatMark(c, e) {
+        const k = S.combat;
+        if (!k) return;
+        const pk = cbPick && (cbPick.blk === c.id || cbPick.att === c.id);
+        if (pk) e.classList.add("cbpick");
+        // les attaquants sont numérotés : le bloqueur porte le numéro de celui qu'il bloque
+        const num = (id) => Object.keys(k.att).indexOf(id) + 1;
+        const to = k.att[c.id];
+        if (to) {
+          const nb = Object.keys(k.blk).filter((b) => k.blk[b] === c.id).length;
+          e.classList.add("atk");
+          e.style.setProperty("--ac", (S.players[to] || {}).color || "#d43348");
+          e.append(
+            h(
+              "div",
+              {
+                class: "cbtag atk",
+                style: "--pc:" + (S.players[to] || {}).color,
+              },
+              ico("swords"),
+              h("b", {}, num(c.id)),
+              h("span", {}, pname(to)),
+              nb ? ico("shield") : null,
+            ),
+          );
+          return;
+        }
+        const on = k.blk[c.id];
+        if (on && S.cards[on]) {
+          e.classList.add("blk");
+          e.append(
+            h(
+              "div",
+              {
+                class: "cbtag blk",
+                title: "Bloque " + Core.faceName(S.cards[on]),
+              },
+              ico("shield"),
+              h("b", {}, num(on)),
+            ),
+          );
+          return;
+        }
+        // créatures qui peuvent encore être choisies : léger contour
+        if (
+          c.ctrl === myId &&
+          !c.tapped &&
+          Core.isCreature(c) &&
+          ((k.step === "attack" && k.by === myId) ||
+            (k.step === "block" && k.defs.indexOf(myId) >= 0))
+        )
+          e.classList.add("cbcan");
+      }
+      function combatBar() {
+        const k = S.combat;
+        if (!k) {
+          cbPick = null;
+          return null;
+        }
+        const cs = Core.combatants(S),
+          iAtt = k.by === myId,
+          iDef = k.defs.indexOf(myId) >= 0,
+          mine = iAtt || iDef,
+          rdy = !!k.ready[myId],
+          att = Object.keys(k.att);
+        const STEP = {
+          attack: "1 · Attaquants",
+          block: "2 · Bloqueurs",
+          damage: "3 · Blessures",
+        };
+        let hint = "",
+          extra = null,
+          okLabel = "Prêt";
+        if (k.step === "attack") {
+          if (iAtt) {
+            hint = att.length
+              ? att.length +
+                " créature" +
+                (att.length > 1 ? "s" : "") +
+                " · clique pour en ajouter ou en retirer"
+              : "Clique sur tes créatures qui attaquent";
+            okLabel = "Valider l'attaque";
+            const to = k.defs.indexOf(cbTarget) >= 0 ? cbTarget : k.defs[0];
+            const free = me()
+              ? me()
+                  .zones.battlefield.map((id) => S.cards[id])
+                  .filter(
+                    (c) => c && !c.tapped && Core.isCreature(c) && !k.att[c.id],
+                  )
+              : [];
+            extra = h(
+              "span",
+              { class: "cbx" },
+              k.defs.length > 1
+                ? k.defs.map((id) =>
+                    h(
+                      "button",
+                      {
+                        class: "pill" + (id === to ? " on" : ""),
+                        "data-cbto": id,
+                        style: "--pc:" + S.players[id].color,
+                        title: "Les prochains clics attaquent " + pname(id),
+                        onclick: () => {
+                          cbTarget = id;
+                          render();
+                        },
+                      },
+                      "→ " +
+                        pname(id) +
+                        " (" +
+                        att.filter((a) => k.att[a] === id).length +
+                        ")",
+                    ),
+                  )
+                : null,
+              free.length
+                ? h(
+                    "button",
+                    {
+                      id: "cball",
+                      title:
+                        "Toutes tes créatures dégagées attaquent " + pname(to),
+                      onclick: () =>
+                        act({
+                          type: "combat",
+                          op: "att",
+                          cids: free.map((c) => c.id),
+                          to: to,
+                        }),
+                    },
+                    "Toutes",
+                  )
+                : null,
+            );
+          } else
+            hint =
+              pname(k.by) +
+              " choisit ses attaquants" +
+              (att.length ? " (" + att.length + ")" : "") +
+              "…";
+        } else if (k.step === "block") {
+          if (iDef) {
+            const mineAtt = att.filter((id) => k.att[id] === myId);
+            hint = !mineAtt.length
+              ? "Personne ne t'attaque"
+              : cbPick && cbPick.blk
+                ? "Clique sur l'attaquant que " +
+                  Core.faceName(S.cards[cbPick.blk]) +
+                  " bloque"
+                : cbPick && cbPick.att
+                  ? "Clique sur ta créature qui bloque " +
+                    Core.faceName(S.cards[cbPick.att])
+                  : mineAtt.length === 1
+                    ? "Clique sur tes créatures qui bloquent"
+                    : "Clique sur ta créature, puis sur l'attaquant qu'elle bloque";
+            okLabel = "Valider les blocages";
+          } else
+            hint =
+              plist(k.defs) +
+              " " +
+              (k.defs.length > 1 ? "choisissent" : "choisit") +
+              " leurs bloqueurs…";
+        } else {
+          const dmg = Core.combatDamage(S),
+            ids = Object.keys(dmg).filter((id) => dmg[id].n);
+          hint = ids.length
+            ? "Non bloqués : " +
+              ids
+                .map((id) => {
+                  const nc = Object.values(dmg[id].cmd).reduce(
+                    (a, b) => a + b,
+                    0,
+                  );
+                  return (
+                    pname(id) +
+                    " " +
+                    dmg[id].n +
+                    (nc ? " (dont " + nc + " de commandant)" : "")
+                  );
+                })
+                .join(", ")
+            : "Aucune blessure aux joueurs";
+          if (k.dealt) hint += " · infligées";
+          okLabel = "Terminer le combat";
+          if (iAtt && ids.length && !k.dealt)
+            extra = h(
+              "button",
+              {
+                id: "cbdmg",
+                class: "primary",
+                title:
+                  "Retire les PV (et ajoute les blessures de commandant). Initiative, piétinement, lien de vie… restent à gérer à la main.",
+                onclick: () => act({ type: "combat", op: "dmg" }),
+              },
+              "Infliger les blessures",
+            );
+        }
+        return h(
+          "div",
+          { id: "combatbar", class: "cbar" },
+          h(
+            "span",
+            { class: "cbt" },
+            ico("swords"),
+            h("b", {}, pname(k.by) + " → " + plist(k.defs)),
+            h("small", {}, STEP[k.step]),
+          ),
+          h("span", { class: "cbh" }, hint),
+          extra,
+          h(
+            "span",
+            { class: "cbr" },
+            cs.map((id) =>
+              h(
+                "span",
+                {
+                  class: "cbready" + (k.ready[id] ? " on" : ""),
+                  style: "--pc:" + S.players[id].color,
+                  title: k.ready[id] ? "Prêt" : "En attente",
+                },
+                (k.ready[id] ? "✓ " : "○ ") + pname(id),
+              ),
+            ),
+          ),
+          mine
+            ? h(
+                "button",
+                {
+                  id: "cbok",
+                  class: rdy ? "on" : "primary",
+                  title: rdy
+                    ? "Clique pour reprendre la main"
+                    : "Passe à l'étape suivante quand tout le monde est prêt",
+                  onclick: () => act({ type: "combat", op: "ready", v: !rdy }),
+                },
+                rdy ? "Prêt ✓" : okLabel,
+              )
+            : null,
+          iAtt && !k.dealt
+            ? h(
+                "button",
+                {
+                  id: "cbcancel",
+                  title:
+                    "Annule l'attaque et dégage les créatures engagées par elle",
+                  onclick: () => act({ type: "combat", op: "cancel" }),
+                },
+                "Annuler l'attaque",
+              )
+            : null,
+        );
+      }
+      // Flèches du combat : attaquant → joueur attaqué (couleur du joueur), bloqueur → attaquant.
+      // Calque SVG fixe, recalculé à chaque image tant que dure le combat (cartes déplacées,
+      // animations, zoom) ; le DOM n'est réécrit que si le tracé change.
+      let arrowRaf = 0,
+        arrowSig = "";
+      function arrowLoop() {
+        if (!S.combat || $("#app").hidden) {
+          arrowRaf = 0;
+          arrowSig = "";
+          const o = $("#cbarrows");
+          if (o) o.remove();
+          return;
+        }
+        drawArrows();
+        arrowRaf = requestAnimationFrame(arrowLoop);
+      }
+      function arrowPath(a, b0, bend) {
+        const dx = b0.x - a.x,
+          dy0 = b0.y - a.y;
+        // la pointe s'arrête au bord de la cible (sans cacher les PV ni la carte)
+        const cx0 = (a.x + b0.x) / 2 - dy0 * bend,
+          cy0 = (a.y + b0.y) / 2 + dx * bend,
+          vx = b0.x - cx0,
+          vy = b0.y - cy0,
+          vl = Math.hypot(vx, vy) || 1,
+          edge = Math.min(
+            (b0.w || 0) / 2 / (Math.abs(vx / vl) || 1e-6),
+            (b0.h || 0) / 2 / (Math.abs(vy / vl) || 1e-6),
+          ),
+          b = {
+            x: b0.x - (vx / vl) * (edge + 3),
+            y: b0.y - (vy / vl) * (edge + 3),
+          };
+        return arrowPath0(a, b, bend);
+      }
+      function arrowPath0(a, b, bend) {
+        const dx = b.x - a.x,
+          dy = b.y - a.y,
+          len = Math.hypot(dx, dy) || 1;
+        // point de contrôle décalé sur le côté : courbe douce, flèches parallèles distinctes
+        const cx = (a.x + b.x) / 2 - (dy / len) * len * bend,
+          cy = (a.y + b.y) / 2 + (dx / len) * len * bend;
+        const tx = b.x - cx,
+          ty = b.y - cy,
+          tl = Math.hypot(tx, ty) || 1,
+          ux = tx / tl,
+          uy = ty / tl,
+          s = 13;
+        const head = [
+          [b.x, b.y],
+          [b.x - ux * s - uy * s * 0.55, b.y - uy * s + ux * s * 0.55],
+          [b.x - ux * s + uy * s * 0.55, b.y - uy * s - ux * s * 0.55],
+        ]
+          .map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1))
+          .join(" ");
+        // la ligne s'arrête à la base de la pointe
+        const ex = b.x - ux * s * 0.8,
+          ey = b.y - uy * s * 0.8;
+        return {
+          d:
+            "M" +
+            a.x.toFixed(1) +
+            " " +
+            a.y.toFixed(1) +
+            " Q" +
+            cx.toFixed(1) +
+            " " +
+            cy.toFixed(1) +
+            " " +
+            ex.toFixed(1) +
+            " " +
+            ey.toFixed(1),
+          head: head,
+        };
+      }
+      function drawArrows() {
+        const k = S.combat,
+          NS = "http://www.w3.org/2000/svg";
+        const center = (el) => {
+          const r = el.getBoundingClientRect();
+          return r.width || r.height
+            ? {
+                x: r.left + r.width / 2,
+                y: r.top + r.height / 2,
+                w: r.width,
+                h: r.height,
+              }
+            : null;
+        };
+        const target = (pid) => {
+          const e =
+            $('.bhead[data-head="' + pid + '"] .grp.life') ||
+            $('.bhead[data-head="' + pid + '"]');
+          return e && center(e);
+        };
+        // un attaquant non bloqué vise le joueur ; bloqué, sa flèche va vers son ou ses bloqueurs
+        const list = [];
+        Object.keys(k.att).forEach((id, i) => {
+          const el = $('.bf .card[data-cid="' + id + '"]'),
+            a = el && center(el),
+            color = (S.players[k.att[id]] || {}).color || "#d43348",
+            blockers = Object.keys(k.blk).filter((b) => k.blk[b] === id);
+          if (!a) return;
+          if (!blockers.length) {
+            const b = target(k.att[id]);
+            if (b)
+              list.push({
+                cls: "a",
+                color: color,
+                a: a,
+                b: b,
+                bend: 0.12 + (i % 3) * 0.05,
+              });
+            return;
+          }
+          blockers.forEach((bid, j) => {
+            const be = $('.bf .card[data-cid="' + bid + '"]'),
+              b = be && center(be);
+            if (b)
+              list.push({
+                cls: "a blk",
+                color: color,
+                a: a,
+                b: b,
+                bend: 0.1 + j * 0.08,
+              });
+          });
+        });
+        const paths = list.map((l) =>
+          Object.assign(arrowPath(l.a, l.b, l.bend), l),
+        );
+        const sig = paths.map((p) => p.cls + p.color + p.d).join("|");
+        if (sig === arrowSig && $("#cbarrows")) return;
+        arrowSig = sig;
+        let svg = $("#cbarrows");
+        if (!svg) {
+          svg = document.createElementNS(NS, "svg");
+          svg.setAttribute("id", "cbarrows");
+          svg.setAttribute("aria-hidden", "true");
+          document.body.append(svg);
+        }
+        svg.replaceChildren();
+        paths.forEach((p) => {
+          const g = document.createElementNS(NS, "g"),
+            path = document.createElementNS(NS, "path"),
+            head = document.createElementNS(NS, "polygon");
+          g.setAttribute("class", "arw " + p.cls);
+          g.setAttribute("style", "--ac:" + p.color);
+          path.setAttribute("d", p.d);
+          head.setAttribute("points", p.head);
+          g.append(path, head);
+          svg.append(g);
+        });
+      }
+      function plist(ids) {
+        const n = ids.map(pname);
+        return n.length > 1
+          ? n.slice(0, -1).join(", ") + " et " + n[n.length - 1]
+          : n[0] || "";
+      }
       let picking = null;
       function pickTarget(msg, ok, cb) {
         picking = { ok: ok, cb: cb };
@@ -7873,7 +8906,10 @@
             $("#reveal").style.display = "none";
           else if ($("#modal").style.display === "grid") closeModal();
           else if (picking) endPick();
-          else clearSel();
+          else if (cbPick) {
+            cbPick = null;
+            render();
+          } else clearSel();
           return;
         }
         if (
@@ -7896,6 +8932,7 @@
         }
         if (k === "d") act({ type: "draw", pid: myId, n: 1 });
         else if (k === "u") act({ type: "untapAll", pid: myId });
+        else if (k === "a") startAttack();
         else if (k === "s")
           act({ type: "shuffle", pid: myId, order: libOrder() });
         else if (k === "n") act({ type: "turn" });
@@ -7952,6 +8989,10 @@
           ["Clic sur la bibliothèque", "Piocher"],
           ["D", "Piocher"],
           ["U", "Dégager tous mes permanents"],
+          [
+            "A",
+            "Attaquer : choisir les joueurs, cliquer ses attaquants, puis ses bloqueurs",
+          ],
           ["S", "Mélanger ma bibliothèque"],
           ["N", "Tour suivant"],
           ["T", "Engager la carte survolée / la sélection"],
@@ -8710,6 +9751,7 @@
           pt: ptf(d) || ptf(f0),
           pt2: f1 ? ptf(f1) : null,
           tl: d.type_line || f0.type_line || "",
+          vig: (d.keywords || []).indexOf("Vigilance") >= 0,
         };
       }
       // Jetons, emblèmes, jetons double face (The Ring…), donjons (Undercity), cartes d'aide (The Monarch)
@@ -8792,6 +9834,7 @@
           v.eqb = eqbOf(ot);
           v.st = /spacecraft/i.test(v.tl) ? stationOf(ot) : 0;
           v.stx = starTxt(v.pt, ot);
+          v.vig = (d.keywords || []).indexOf("Vigilance") >= 0;
           map[front(d.name)] = v;
           return v;
         };
@@ -8835,6 +9878,7 @@
           e.eqb = v ? v.eqb : "";
           e.st = v ? v.st : 0;
           e.stx = v ? v.stx : "";
+          e.vig = v ? v.vig : false;
           e.found = !!v;
         });
       }
@@ -9154,6 +10198,7 @@
                 eqb: en.eqb,
                 st: en.st,
                 stx: en.stx,
+                vig: en.vig,
               });
           });
           saved[name] = {
@@ -9345,6 +10390,7 @@
           r.bottom + 2,
         );
       };
+      $("#battack").onclick = startAttack;
       $("#bturn").onclick = () => {
         if (S.order.length) act({ type: "turn" });
       };

@@ -487,6 +487,53 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     assert.equal(t.run(`S.cards["${b}"].att`), j);
   });
 
+  test("régression : l'aperçu d'une carte de la main survit à un nouveau rendu de la table", async () => {
+    const { t } = await rules();
+    const id = t.run(`(() => {
+      const el = document.querySelector("#handbar .card[data-cid]");
+      handLift = el.dataset.cid;
+      el.classList.add("lift");
+      hover = el;
+      showPreview(el);
+      return el.dataset.cid;
+    })()`);
+    assert.equal(t.$("#preview").style.display, "block");
+    // une action quelconque reconstruit la main (ici : un autre joueur change ses PV)
+    t.run(`act({ type: "life", pid: myId, d: -1 })`);
+    await t.painted();
+    assert.equal(t.$("#preview").style.display, "block", "aperçu fermé");
+    assert.equal(t.run("hover.isConnected && hover.dataset.cid"), id);
+  });
+
+  test("régression : le fantôme d'une carte engagée suit la souris (déplacement non tourné avec la carte)", async () => {
+    const { t, put, el } = await rules();
+    const j = await put(JUDITH, 20);
+    t.run(`act({ type: "tap", cids: ["${j}"] })`);
+    t.run(`document.elementFromPoint = () => null`);
+    await t.painted();
+    const w = t.window,
+      Ev = w.PointerEvent || w.MouseEvent;
+    el(j).dispatchEvent(
+      new Ev("pointerdown", {
+        bubbles: true,
+        button: 0,
+        clientX: 5,
+        clientY: 5,
+      }),
+    );
+    w.document.dispatchEvent(
+      new Ev("pointermove", { bubbles: true, clientX: 300, clientY: 120 }),
+    );
+    const g = t.$(".ghost");
+    assert.ok(g.classList.contains("tapped"));
+    // `transform` s'applique après `rotate` : le décalage serait tourné de 90°
+    assert.doesNotMatch(g.style.transform || "", /translate/);
+    assert.match(g.style.translate, /px/);
+    w.document.dispatchEvent(
+      new Ev("pointerup", { bubbles: true, clientX: 300, clientY: 120 }),
+    );
+  });
+
   test("un vaisseau n'est pas une créature avant son seuil : pastille grisée, puis normale", async () => {
     const { t, put, el } = await rules();
     const g = await put("Atmospheric Greenhouse", 30);
@@ -1608,5 +1655,116 @@ describe("multijoueur", () => {
     await waitFor(() => !again.$("#app").hidden);
     assert.equal(again.run("code"), code);
     assert.equal(again.run("me().life"), 35);
+  });
+});
+
+describe("combat", () => {
+  /** met en jeu un Relentless Rats du joueur et renvoie son id */
+  async function ratOnField(t) {
+    const id = t.run(`(() => {
+      const c = me().zones.library.concat(me().zones.hand).map((id) => S.cards[id]).find((c) => c.name === "Relentless Rats");
+      act({ type: "move", cid: c.id, to: { pid: myId, zone: "battlefield" }, x: 30, y: 30 });
+      return c.id;
+    })()`);
+    await waitFor(() => t.$(`.bf .card[data-cid="${id}"]`));
+    return id;
+  }
+  test("déclarer une attaque en quelques clics : attaquant, bloqueur, chacun valide chaque étape, puis fin du combat", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    host.$("#bkeep").click();
+    guest.$("#bkeep").click();
+    const rat = await ratOnField(host),
+      grat = await ratOnField(guest);
+    await host.painted();
+    // un seul adversaire : l'attaque démarre sans fenêtre de choix
+    host.$("#battack").click();
+    await waitFor(() => guest.$("#combatbar"), {
+      msg: "barre de combat chez l'invité",
+    });
+    assert.match(guest.$("#combatbar").textContent, /Alice → Bob/);
+    assert.match(
+      guest.$("#combatbar").textContent,
+      /Alice choisit ses attaquants/,
+    );
+    // un clic sur la créature la fait attaquer (au lieu de l'engager)
+    press(host, host.$(`.bf .card[data-cid="${rat}"]`));
+    await waitFor(() => guest.$(`.bf .card[data-cid="${rat}"] .cbtag`), {
+      msg: "pastille d'attaque",
+    });
+    assert.match(
+      guest.$(`.bf .card[data-cid="${rat}"] .cbtag`).textContent,
+      /Bob/,
+    );
+    assert.equal(host.run(`S.cards["${rat}"].tapped`), false);
+    host.$("#cbok").click();
+    await waitFor(() => guest.$("#combatbar .cbready.on"));
+    assert.equal(
+      host.run("S.combat.step"),
+      "attack",
+      "l'invité n'a pas encore validé",
+    );
+    guest.$("#cbok").click();
+    await waitFor(() => host.run("S.combat && S.combat.step") === "block");
+    assert.equal(
+      host.run(`S.cards["${rat}"].tapped`),
+      true,
+      "attaquant engagé",
+    );
+    // un seul attaquant : un clic sur sa créature la fait bloquer
+    await guest.painted();
+    press(guest, guest.$(`.bf .card[data-cid="${grat}"]`));
+    await waitFor(() => host.$(`.bf .card[data-cid="${grat}"] .cbtag.blk`), {
+      msg: "pastille de blocage",
+    });
+    // l'attaquant n° 1 porte un bouclier, son bloqueur le numéro 1
+    assert.equal(
+      host.$(`.bf .card[data-cid="${rat}"] .cbtag`).textContent,
+      "1Bob",
+    );
+    assert.ok(
+      host.$(`.bf .card[data-cid="${rat}"] .cbtag use[href="#i-shield"]`),
+    );
+    assert.equal(
+      host.$(`.bf .card[data-cid="${grat}"] .cbtag`).textContent,
+      "1",
+    );
+    guest.$("#cbok").click();
+    host.$("#cbok").click();
+    await waitFor(() => host.run("S.combat && S.combat.step") === "damage");
+    await host.painted();
+    assert.match(
+      host.$("#combatbar").textContent,
+      /Aucune blessure aux joueurs/,
+    );
+    host.$("#cbok").click();
+    guest.$("#cbok").click();
+    await waitFor(() => host.run("S.combat") === null, {
+      msg: "fin du combat",
+    });
+    await host.painted();
+    assert.equal(host.$("#combatbar"), null);
+  });
+
+  test("plusieurs adversaires : on choisit qui attaquer ; l'attaquant peut annuler", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    await guestOf(hub, code);
+    await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 3);
+    await host.painted();
+    host.$("#battack").click();
+    const pills = host.$$(".cbpls [data-def]");
+    assert.equal(pills.length, 2);
+    assert.equal(host.$("#cbgo").disabled, true);
+    pills[1].click();
+    host.$("#cbgo").click();
+    await waitFor(() => host.run("S.combat"));
+    assert.deepEqual(host.run("S.combat.defs"), [pills[1].dataset.def]);
+    await host.painted();
+    host.$("#cbcancel").click();
+    await waitFor(() => host.run("S.combat") === null);
   });
 });
