@@ -873,7 +873,7 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     await put("Bonesplitter", 50);
     await put("Smuggler's Copter", 70);
     t.rightClick(t.$(`.bf[data-bf="${me}"]`));
-    t.clickMenu("Modifier toutes mes créatures…");
+    t.clickMenu("Toutes mes créatures…");
     assert.ok(t.$("#menu").textContent.includes("mes créatures (2)"));
     t.clickMenu("+1/+1 : ajouter");
     await t.painted();
@@ -886,6 +886,63 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     t.clickMenu("-1/-1 jusqu'à la fin du tour");
     await t.painted();
     assert.equal(el(j).querySelector(".ptb").textContent, "2/2");
+  });
+
+  test("clic droit sur le champ de bataille : modifier seulement les jetons, ou seulement les créatures non-jetons", async () => {
+    const { t, me, put } = await rules();
+    const j = await put(JUDITH, 10);
+    for (const k of [1, 2])
+      await t.act({
+        type: "token",
+        pid: me,
+        card: {
+          id: "gob" + k,
+          name: "Goblin",
+          tl: "Token Creature — Goblin",
+          pt: "1/1",
+          x: 40 + k * 10,
+          y: 10,
+        },
+      });
+    // un jeton qui n'est pas une créature (Trésor) n'est jamais compté
+    await t.act({
+      type: "token",
+      pid: me,
+      card: {
+        id: "tre",
+        name: "Treasure",
+        tl: "Token Artifact — Treasure",
+        x: 80,
+        y: 10,
+      },
+    });
+    const ctr = (id) =>
+      t.run(`(S.cards["${id}"].counters || {})["+1/+1"] || 0`);
+    t.rightClick(t.$(`.bf[data-bf="${me}"]`));
+    t.clickMenu("Mes jetons…");
+    assert.ok(t.$("#menu").textContent.includes("mes jetons (2)"));
+    t.clickMenu("+1/+1 : ajouter");
+    await t.painted();
+    assert.deepEqual([ctr("gob1"), ctr("gob2"), ctr(j)], [1, 1, 0]);
+    t.rightClick(t.$(`.bf[data-bf="${me}"]`));
+    t.clickMenu("Mes créatures non-jetons…");
+    assert.ok(
+      t.$("#menu").textContent.includes("mes créatures non-jetons (1)"),
+    );
+    t.clickMenu("+1/+1 : ajouter");
+    await t.painted();
+    assert.deepEqual([ctr("gob1"), ctr("gob2"), ctr(j)], [1, 1, 1]);
+    // les mêmes choix pour toute la table
+    t.rightClick(t.$(`.bf[data-bf="${me}"]`));
+    const items = t.menu();
+    for (const it of [
+      "Toutes les créatures…",
+      "Tous les jetons…",
+      "Toutes les créatures non-jetons…",
+    ])
+      assert.ok(items.includes(it), it);
+    t.clickMenu("Tous les jetons…");
+    assert.ok(t.$("#menu").textContent.includes("tous les jetons (2)"));
   });
 
   test("découvrir : les cartes exilées sont montrées, la carte trouvée va en main", async () => {
@@ -1743,6 +1800,61 @@ describe("menus du clic droit", () => {
     const tk = t.$(".board.me .bf .card.token");
     assert.ok(tk);
     assert.match(tk.textContent, /Zombie/);
+  });
+});
+
+describe("identité du joueur", () => {
+  test("régression : un second onglet du même navigateur ne prend pas l'identité de l'onglet en jeu", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const hostId = host.run("myId");
+    // le second onglet partage le localStorage du premier (même navigateur)
+    const shared = {
+      "cmdtable-ids": host.run('JSON.parse(localStorage["cmdtable-ids"])'),
+      "cmdtable-live": host.run(
+        'JSON.parse(localStorage["cmdtable-live"] || "{}")',
+      ),
+    };
+    const tab2 = await open({
+      hub,
+      editor: DECK,
+      ...proxyFolder(),
+      local: shared,
+    });
+    await tab2.join(code, "Carol");
+    assert.notEqual(tab2.run("myId"), hostId, "nouvelle identité");
+    await tab2.pickEditorDeck("Rakdos");
+    await tab2.play();
+    await waitFor(() => host.run("S.order.length") === 2, {
+      msg: "Carol installée",
+    });
+  });
+
+  test("un onglet rouvert retrouve sa place si plus aucun onglet ne l'utilise, et F5 garde l'identité", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    // identité enregistrée mais plus utilisée (onglet fermé depuis longtemps)
+    const g = await open({
+      hub,
+      editor: DECK,
+      ...proxyFolder(),
+      local: {
+        "cmdtable-ids": { [code]: "ancien" },
+        "cmdtable-live": { ancien: Date.now() - 60000 },
+      },
+    });
+    await g.join(code);
+    assert.equal(g.run("myId"), "ancien");
+    // même onglet rechargé : l'identité vient de sessionStorage, même si elle vient de battre
+    assert.equal(
+      g.run(`sessionStorage.getItem("cmdtable-id-${code}")`),
+      '"ancien"',
+    );
+    assert.ok(
+      g.run(`JSON.parse(localStorage["cmdtable-live"]).ancien`) >
+        Date.now() - 5000,
+    );
+    void host;
   });
 });
 

@@ -5691,7 +5691,8 @@
             retryT = 0;
             connectHost();
           },
-          Math.min(15000, 2000 + 2000 * retry++),
+          // 1,5 s, 2,5 s… puis toutes les 5 s : l'hôte qui recharge sa page est vite retrouvé
+          Math.min(5000, 1500 + 1000 * retry++),
         );
       }
       function clientData(d) {
@@ -5755,14 +5756,55 @@
           }
         }
       }, 4000);
+      // Identité à la table : celle de cet onglet (sessionStorage, gardée par F5), sinon celle
+      // enregistrée pour ce code (pour retrouver sa place dans un onglet rouvert), mais
+      // seulement si aucun autre onglet du navigateur ne s'en sert : le localStorage est commun
+      // à tous les onglets, et deux onglets avec la même identité se feraient passer l'un
+      // pour l'autre.
+      const LIVE_MS = 7000;
+      function sessId(c, v) {
+        try {
+          if (v === undefined)
+            return JSON.parse(sessionStorage.getItem("cmdtable-id-" + c));
+          sessionStorage.setItem("cmdtable-id-" + c, JSON.stringify(v));
+        } catch (e) {}
+        return null;
+      }
+      function pickId(c) {
+        const ids = store("cmdtable-ids") || {},
+          live = store("cmdtable-live") || {},
+          tab = sessId(c);
+        let id = tab || ids[c];
+        if (!tab && id && live[id] && Date.now() - live[id] < LIVE_MS)
+          id = null;
+        id = id || uid();
+        ids[c] = id;
+        store("cmdtable-ids", ids);
+        sessId(c, id);
+        return id;
+      }
+      // battement de cet onglet : « cette identité est en jeu ici »
+      function beat(off) {
+        if (!myId) return;
+        const live = store("cmdtable-live") || {},
+          now = Date.now();
+        Object.keys(live).forEach((k) => {
+          if (now - live[k] > 864e5) delete live[k];
+        });
+        if (off) delete live[myId];
+        else live[myId] = now;
+        store("cmdtable-live", live);
+      }
+      setInterval(() => {
+        if (!left && !$("#app").hidden) beat();
+      }, 2500);
+      window.addEventListener("pagehide", () => beat(true));
       function enterApp() {
         left = false;
         ended = false;
         retry = 0;
-        const ids = store("cmdtable-ids") || {};
-        myId = ids[code] || uid();
-        ids[code] = myId;
-        store("cmdtable-ids", ids);
+        myId = pickId(code);
+        beat();
         try {
           history.replaceState(null, "", "#" + code);
         } catch (e) {}
@@ -5779,6 +5821,7 @@
         }
       }
       function backToLobby() {
+        beat(true);
         left = true;
         clearTimeout(retryT);
         retryT = 0;
@@ -8877,8 +8920,42 @@
           [],
         );
       }
+      // Toutes les créatures, seulement les jetons, ou seulement les cartes (non-jetons).
+      function massItems(ids, who, x, y) {
+        const tok = ids.filter((id) => S.cards[id].token),
+          real = ids.filter((id) => !S.cards[id].token),
+          mine = who === "mes";
+        return [
+          [
+            mine ? "Toutes mes créatures…" : "Toutes les créatures…",
+            () =>
+              massMenu(
+                ids,
+                mine ? "mes créatures" : "toutes les créatures",
+                x,
+                y,
+              ),
+          ],
+          [
+            mine ? "Mes jetons…" : "Tous les jetons…",
+            () => massMenu(tok, mine ? "mes jetons" : "tous les jetons", x, y),
+          ],
+          [
+            mine
+              ? "Mes créatures non-jetons…"
+              : "Toutes les créatures non-jetons…",
+            () =>
+              massMenu(
+                real,
+                mine ? "mes créatures non-jetons" : "les créatures non-jetons",
+                x,
+                y,
+              ),
+          ],
+        ];
+      }
       function massMenu(ids, what, x, y) {
-        if (!ids.length) return toast("Aucune créature.");
+        if (!ids.length) return toast("Aucune créature concernée.");
         showMenu(bulkItems(ids, " — " + what + " (" + ids.length + ")"), x, y);
       }
       async function askPt(c, eot) {
@@ -9872,15 +9949,10 @@
                   render();
                 },
               ],
-              "-",
-              [
-                "Modifier toutes mes créatures…",
-                () => massMenu(myCreatures(), "mes créatures", x, y),
-              ],
-              [
-                "Modifier toutes les créatures de la table…",
-                () => massMenu(allCreatures(), "toutes les créatures", x, y),
-              ],
+              { h: "Modifier mes créatures" },
+              ...massItems(myCreatures(), "mes", x, y),
+              { h: "Modifier les créatures de la table" },
+              ...massItems(allCreatures(), "toutes", x, y),
             ],
             x,
             y,
@@ -10017,7 +10089,7 @@
           ],
           [
             "Clic droit sur le champ de bataille",
-            "Modifier toutes mes créatures, ou toutes celles de la table",
+            "Modifier mes créatures ou celles de la table : toutes, les jetons, ou les non-jetons",
           ],
           [
             "G · E · H · B",
