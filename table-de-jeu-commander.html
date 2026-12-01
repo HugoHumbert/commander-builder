@@ -656,6 +656,18 @@
           repeating-linear-gradient(45deg, #3a2410 0 5px, #2e1c0c 5px 10px);
         border: calc(var(--cw) * 0.05) solid #140c06;
       }
+      /* dos personnalisé du deck (choisi dans l'éditeur) */
+      .card.back.cb {
+        border: 1px solid #000;
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+      }
+      .ofan .ob.cb {
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+      }
       .card.peek {
         outline: 2px dashed var(--gold);
         outline-offset: -3px;
@@ -1184,6 +1196,7 @@
          pour n'en montrer que la partie découpée. */
       body.trim .card.px,
       body.trim .th.px,
+      body.trim .ob.px,
       body.trim #preview.px {
         background-size: 109.5% 106.8%;
         background-position: center;
@@ -3595,6 +3608,8 @@
               p.name = String(d.name || "Joueur").slice(0, 20);
               p.color = d.color || "#c9a45c";
               p.deck = String(d.deck || "").slice(0, 60);
+              // dos des cartes du deck : URL web ou clé p:… d'une image partagée
+              p.back = typeof d.back === "string" ? d.back.slice(0, 500) : "";
               p.online = true;
               (a.cards || []).forEach((x) => {
                 const c = mkCard(x, d.id);
@@ -6099,6 +6114,14 @@
           v.txt,
         );
       }
+      // Dos personnalisé du deck de son propriétaire, s'il en a un (sinon le dos dessiné en CSS).
+      function paintBack(e, owner) {
+        const ref = (S.players[owner] || {}).back;
+        if (!ref) return e;
+        e.classList.add("cb");
+        paintImg(e, ref);
+        return e;
+      }
       function cardEl(c, o) {
         o = o || {};
         const hidden = o.back || (c.faceDown && !o.peek);
@@ -6115,7 +6138,8 @@
             ((fxq.ping.get(c.id) || 0) > Date.now() ? " ping" : ""),
           "data-cid": c.id,
         });
-        if (!hidden) {
+        if (hidden) paintBack(e, c.owner);
+        else {
           if (!paintImg(e, c.side && c.img2 ? c.img2 : c.img))
             e.append(txtEl(c, o.bf));
           if (c.label) e.append(h("div", { class: "lbl" }, c.label));
@@ -6468,7 +6492,9 @@
           k = Math.min(n, OHAND_MAX),
           fan = h("span", { class: "ofan", style: "--n:" + k });
         for (let i = 0; i < k; i++)
-          fan.append(h("i", { class: "ob", style: "--i:" + i }));
+          fan.append(
+            paintBack(h("i", { class: "ob", style: "--i:" + i }), p.id),
+          );
         return h(
           "span",
           {
@@ -6997,7 +7023,13 @@
           const from = b.piles.get(pv.loc),
             to = after.get(loc(c));
           if (from && to && k++ < 5)
-            jobs.push(() => fly(h("div", { class: "card back" }), from, to));
+            jobs.push(() =>
+              fly(
+                paintBack(h("div", { class: "card back" }), c.owner),
+                from,
+                to,
+              ),
+            );
         });
         if (jobs.length <= 40) jobs.forEach((f) => f());
       }
@@ -10784,7 +10816,11 @@
         if (text[0] === "{") {
           try {
             const j = JSON.parse(text);
-            return { name: j.name || "", entries: entriesOf(j) };
+            return {
+              name: j.name || "",
+              entries: entriesOf(j),
+              back: typeof j.back === "string" ? j.back : "",
+            };
           } catch (e) {}
         }
         let cmdSection = false;
@@ -11128,7 +11164,7 @@
                   const p = parseDeck(ta.value);
                   if (!p.entries.length)
                     return toast("Aucune carte reconnue dans la liste.");
-                  load(p.name || dn.value, p.entries);
+                  load(p.name || dn.value, p.entries, p.back);
                 },
               },
               "Analyser la liste",
@@ -11145,7 +11181,7 @@
             const p = parseDeck(await f.text());
             if (!p.entries.length)
               return toast("Aucune carte reconnue dans ce fichier.");
-            load(p.name || f.name.replace(/\.[^.]+$/, ""), p.entries);
+            load(p.name || f.name.replace(/\.[^.]+$/, ""), p.entries, p.back);
           },
         });
         const thumb = (th, en) => {
@@ -11169,6 +11205,7 @@
               .concat(
                 es.filter((e) => e.custom).map((e) => e.res),
                 es.filter((e) => e.custom2).map((e) => e.res2 || {}),
+                prep.back.custom ? [prep.back.res || {}] : [],
               )
               .map((res) => ({ res: res })),
             bad = px.filter(
@@ -11182,6 +11219,11 @@
             (px.length - bad.length) +
             " image(s) proxy prête(s)" +
             (bad.length ? " · " + bad.length + " indisponible(s)" : "") +
+            (prep.back.custom
+              ? "perm noroot missing".indexOf((prep.back.res || {}).st) >= 0
+                ? " · dos des cartes indisponible"
+                : " · dos des cartes personnalisé"
+              : "") +
             ". Coche la case d'une carte pour la désigner commandant.";
           const perm = Array.from(
               new Set(
@@ -11331,11 +11373,12 @@
             en.res = await resolveCustom(en.custom);
             en.res2 = await resolveCustom(en.custom2);
           }
+          prep.back.res = await resolveCustom(prep.back.custom);
           drawList();
           summary();
           goBtn.disabled = false;
         };
-        const load = async (name, entries) => {
+        const load = async (name, entries, back) => {
           prep = null;
           goBtn.disabled = true;
           list.replaceChildren();
@@ -11352,7 +11395,7 @@
             });
           }
           await plib.load();
-          prep = { entries: entries };
+          prep = { entries: entries, back: { custom: back || "" } };
           await refresh();
         };
         const go = async () => {
@@ -11363,7 +11406,8 @@
             name = dn.value.trim() || "Deck",
             todo =
               prep.entries.filter((en) => local(en.res)).length +
-              prep.entries.filter((en) => local(en.res2)).length,
+              prep.entries.filter((en) => local(en.res2)).length +
+              (local(prep.back.res) ? 1 : 0),
             keys = [];
           let i = 0;
           // image finale d'un proxy : URL web, ou clé p:… d'une image locale réduite
@@ -11389,6 +11433,7 @@
             en.final = await finalOf(en.res);
             en.final2 = await finalOf(en.res2);
           }
+          const back = await finalOf(prep.back.res);
           const cards = [];
           prep.entries.forEach((en) => {
             for (let k = 0; k < en.qty; k++)
@@ -11434,6 +11479,9 @@
                 ? (en.res2 && en.res2.key) || ""
                 : en.custom2 || "",
             })),
+            back: /^data:/.test(prep.back.custom)
+              ? (prep.back.res && prep.back.res.key) || ""
+              : prep.back.custom,
           };
           store("cmdtable-decks", saved);
           const seen = {};
@@ -11456,7 +11504,13 @@
           Array.from(new Set(keys)).forEach(sendImg);
           act({
             type: "join",
-            player: { id: myId, name: myName, color: color, deck: name },
+            player: {
+              id: myId,
+              name: myName,
+              color: color,
+              deck: name,
+              back: back,
+            },
             cards: cards,
             order: shuffled(cards.filter((c) => !c.cmd).map((c) => c.id)),
           });
@@ -11491,7 +11545,9 @@
             h("h4", {}, "Decks de l'éditeur"),
             eds.length
               ? eds.map((d) =>
-                  pill(d, d.name, "data-ed", () => load(d.name, entriesOf(d))),
+                  pill(d, d.name, "data-ed", () =>
+                    load(d.name, entriesOf(d), d.back),
+                  ),
                 )
               : h(
                   "small",
@@ -11522,6 +11578,7 @@
                                 custom: (d.custom || {})[e.name] || "",
                               }),
                             ),
+                        d.back,
                       );
                     },
                   ),
@@ -11551,7 +11608,7 @@
           list,
         ]);
         const pre = preId && eds.find((d) => d.id === preId);
-        if (pre) load(pre.name, entriesOf(pre));
+        if (pre) load(pre.name, entriesOf(pre), pre.back);
       }
 
       /* ---------- Barre du haut, accueil ---------- */

@@ -689,6 +689,28 @@
         font-size: 9px;
         color: #1a1310;
       }
+      /* dos des cartes du deck : mini carte, ou l'image choisie */
+      .icob .bk {
+        width: 15px;
+        height: 21px;
+        border-radius: 2px;
+        border: 1px solid #c9a45caa;
+        background:
+          radial-gradient(
+            ellipse 32% 22% at 50% 50%,
+            #d9b866 0 60%,
+            transparent 70%
+          ),
+          repeating-linear-gradient(45deg, #3a2410 0 3px, #2e1c0c 3px 6px);
+        background-size: cover;
+        background-position: center;
+      }
+      .icob.on .bk {
+        border-color: var(--green);
+      }
+      .icob.miss .bk {
+        border-color: var(--gold);
+      }
       .pimg {
         width: 22px;
         height: 22px;
@@ -1229,6 +1251,7 @@
           <button class="icob" id="exportBtn">↓</button>
           <button class="icob" id="quickSaveBtn">💾</button>
           <button class="icob" id="libBtn">📁</button>
+          <button class="icob" id="backBtn"><i class="bk"></i></button>
           <button class="icob" id="undoBtn">↶</button>
           <button class="icob" id="playBtn">▶</button>
         </div>
@@ -1565,6 +1588,9 @@
           imgLibAdd: "Ajouter un dossier…",
           imgLibManage: "Gérer…",
           ttLib: "Dossiers des proxys (images sur ton ordinateur)",
+          ttBack:
+            "Dos des cartes du deck : affiché sur la pioche et les cartes face cachée de la table de jeu",
+          backTitle: "Dos des cartes",
           ttPlay: "Jouer ce deck sur la table de jeu multijoueur",
           ttHome: "Retour à l'accueil",
           ttLibWarn: (n) =>
@@ -1728,6 +1754,9 @@
           imgLibAdd: "Add a folder…",
           imgLibManage: "Manage…",
           ttLib: "Proxy folders (images on your computer)",
+          ttBack:
+            "Card back of this deck: shown on the library and face-down cards at the game table",
+          backTitle: "Card back",
           ttPlay: "Play this deck on the multiplayer game table",
           ttHome: "Back to home page",
           ttLibWarn: (n) =>
@@ -2840,6 +2869,7 @@
           name: s.name + " (copie)",
           groups: [...(s.groups || [])],
           cards: s.cards.map((c) => ({ ...c })),
+          ...(s.back ? { back: s.back } : {}),
         };
         decks.push(d);
         activeId = d.id;
@@ -3174,6 +3204,7 @@
           {
             name: d.name,
             groups: d.groups || [],
+            ...(d.back ? { back: d.back } : {}),
             cards: d.cards,
           },
           null,
@@ -3214,6 +3245,7 @@
         }
         let name = lang === "fr" ? "Deck importé" : "Imported deck",
           groups = [],
+          back = "",
           cards = [];
         if (txt[0] === "[" || txt[0] === "{") {
           try {
@@ -3221,6 +3253,7 @@
             const arr = Array.isArray(j) ? j : j.cards || j.deck || [];
             if (j.name) name = j.name;
             if (j.groups) groups = j.groups;
+            if (typeof j.back === "string") back = j.back;
             cards = arr.map((x) => ({
               name: x.name,
               qty: x.qty || 1,
@@ -3313,6 +3346,7 @@
           name,
           groups,
           cards,
+          ...(back ? { back } : {}),
         };
         decks.push(d);
         activeId = d.id;
@@ -3781,6 +3815,7 @@
       let imgSide = 0,
         imgRefs = ["", ""];
       function isDfc(it) {
+        if (it.back !== undefined) return false;
         const c = cardOf(it.name);
         return !!(c && c.card_faces && !c.image_uris) || !!it.proxyImg2;
       }
@@ -3826,8 +3861,45 @@
         const b = e.target.closest("button");
         if (b) showSide(+b.dataset.side);
       };
+      // dos des cartes du deck : même fenêtre, cible { back }
+      function openBackDlg() {
+        imgTarget = { back: active().back || "" };
+        imgSide = 0;
+        imgRefs = [imgTarget.back, ""];
+        $("#imgTitle").textContent = t("backTitle");
+        $("#imgCard").innerHTML =
+          `<span class="icard">${esc(active().name)}</span>`;
+        imgRef = imgRefs[0];
+        imgInp.value = isLibRef(imgRef) ? "" : imgRef;
+        paintSides();
+        paintImgPrev();
+        imgDlg.showModal();
+        setTimeout(() => imgPrevBox.focus(), 30);
+      }
+      async function paintBackBtn() {
+        const b = $("#backBtn");
+        if (!b) return;
+        const ref = active().back || "",
+          bk = b.querySelector(".bk");
+        b.dataset.ref = ref;
+        b.classList.toggle("on", !!ref);
+        b.classList.remove("miss");
+        b.title = t("ttBack");
+        bk.style.backgroundImage = "";
+        if (!ref) return;
+        const u = await imgUrl(ref);
+        if (b.dataset.ref !== ref) return;
+        if (u)
+          bk.style.backgroundImage = `url("${u.replace(/["\s()]/g, encodeURIComponent)}")`;
+        else {
+          b.classList.add("miss");
+          b.title = t("ttBack") + " — " + libWhyText(ref);
+        }
+      }
+      $("#backBtn").onclick = openBackDlg;
       function openImgDlg(it, side) {
         imgTarget = it;
+        $("#imgTitle").textContent = t("imgTitle");
         imgSide = side && isDfc(it) ? 1 : 0;
         imgRefs = [it.proxyImg || "", it.proxyImg2 || ""];
         const base = displayName(it),
@@ -3847,6 +3919,16 @@
         imgDlg.close();
         imgRefs[imgSide] = v;
         const it = imgTarget;
+        if (it.back !== undefined) {
+          const d = active();
+          if (v === (d.back || "")) return;
+          pushUndo();
+          if (v) d.back = v;
+          else delete d.back;
+          saveAll();
+          paintBackBtn();
+          return;
+        }
         if (
           imgRefs[0] === (it.proxyImg || "") &&
           imgRefs[1] === (it.proxyImg2 || "")
@@ -3977,6 +4059,7 @@
         set("chlbl", t("colheadLbl"));
         tip("undoBtn", t("undoTip"));
         tip("playBtn", t("ttPlay"));
+        paintBackBtn();
         tip("homeLink", t("ttHome"));
         set("groupsBtnLbl", t("ttGroups"));
         set("customHint", t("dragHint"));

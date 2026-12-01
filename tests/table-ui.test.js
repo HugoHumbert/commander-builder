@@ -2440,3 +2440,70 @@ describe("main des adversaires et curseurs", () => {
     );
   });
 });
+
+describe("dos des cartes personnalisé", () => {
+  const withBack = (back) => ({
+    ...DECK,
+    decks: [{ ...DECK.decks[0], back }],
+  });
+  const bg = (e) => (e ? e.style.backgroundImage : "");
+
+  test("dos local de l'éditeur : pioche, face cachée, main vue par l'adversaire, partagé à la table", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub, editor: withBack(LIB_REF) });
+    const back = host.run("me().back");
+    assert.match(back, /^p:/, "image locale réduite et partagée par clé");
+    assert.equal(host.run("store('cmdtable-decks')").Rakdos.back, LIB_REF);
+    const lib = host.$(".pile.library .card.back");
+    assert.ok(lib.classList.contains("cb"));
+    assert.match(bg(lib), /data:/);
+    // une carte jouée face cachée montre le dos
+    const cid = host.run("me().zones.hand[0]");
+    await host.act({
+      type: "move",
+      cid,
+      to: { pid: host.run("myId"), zone: "battlefield" },
+      faceDown: true,
+    });
+    // (son propriétaire la voit en transparence : le dos est pour les autres)
+    assert.ok(
+      host.$(`.bf .card[data-cid="${cid}"]`).classList.contains("peek"),
+    );
+    // l'invité, sans dos perso, voit celui de l'hôte (image reçue) et garde le sien
+    const guest = await guestOf(hub, code);
+    await waitFor(
+      () => /data:/.test(bg(guest.$("#opps .pile.library .card.back"))),
+      { msg: "dos de l'hôte reçu" },
+    );
+    assert.ok(guest.$("#opps .handchip .ob.cb"));
+    assert.match(bg(guest.$("#opps .handchip .ob")), /data:/);
+    const fd = guest.$(`#opps .bf .card[data-cid="${cid}"]`);
+    assert.ok(fd.classList.contains("back") && fd.classList.contains("cb"));
+    assert.equal(bg(fd), bg(guest.$("#opps .pile.library .card.back")));
+    const own = guest
+      .$$(".pile.library .card.back")
+      .find((e) => !e.closest("#opps"));
+    assert.ok(
+      own && !own.classList.contains("cb"),
+      "pas de dos perso pour l'invité",
+    );
+    assert.equal(guest.run("me().back"), "");
+  });
+
+  test("dos web avec fonds perdus : rogné comme les proxys quand le réglage est actif", async () => {
+    const { t } = await seated({ editor: withBack("https://ex.test/dos.png") });
+    assert.equal(t.run("me().back"), "https://ex.test/dos.png");
+    t.run("BLEED.set('https://ex.test/dos.png', true)");
+    t.run("paint()");
+    const lib = t.$(".pile.library .card.back");
+    assert.match(bg(lib), /ex\.test\/dos\.png/);
+    assert.ok(lib.classList.contains("px"), "fonds perdus repérés");
+    t.$("#btrim").click();
+    assert.ok(t.document.body.classList.contains("trim"));
+    // relancé depuis « Déjà joués ici » : le dos est gardé
+    assert.equal(
+      t.run("store('cmdtable-decks')").Rakdos.back,
+      "https://ex.test/dos.png",
+    );
+  });
+});

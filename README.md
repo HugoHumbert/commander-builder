@@ -14,6 +14,7 @@ Le tout tient dans **un seul fichier HTML** — aucune installation, aucun build
 - **Nom de variante éditable** par carte (ex. `Judith, the Scourge Diva` → « Dame Papillon »).
 - **Statut de proxy** par carte : pastille cliquable **gris (à faire) → jaune (en cours) → vert (fait)**.
 - **Image du proxy** par carte : bouton 🖼, ou **glisser-déposer** une image directement sur la ligne de la carte. Les images de ton ordinateur sont lues dans tes **dossiers de proxys 📁**, sans être envoyées nulle part (voir plus bas). On peut aussi coller un lien web. Miniature + aperçu au survol.
+- **Dos des cartes** du deck : bouton à côté de 📁 dans la barre du deck, même fenêtre que l'image d'un proxy (fichier d'un dossier de proxys ou lien web). Sur la table de jeu, ce dos s'affiche sur ta pioche, tes cartes face cachée et ta main vue par les adversaires.
 - **Commandant** : désigne une carte comme commandant (couronne ♛) ; groupe dédié en tête de liste.
 - **Groupement** par **Type**, **Coût** (avec une catégorie _Coût X_ à part), **Couleur**, ou **Custom**.
 - **Groupes personnalisés** : créer / renommer / réordonner / supprimer des groupes, et y **déplacer les cartes** en **glisser-déposer** (ou via un menu par carte).
@@ -73,6 +74,7 @@ Le bouton **💾** (ou **Ctrl+S**) réécrit directement le fichier du dernier e
 {
   "name": "Mon deck",
   "groups": ["Rampe", "Removal", "Wincons"],
+  "back": "lib:Proxys/Marchesa/dos.png",
   "cards": [
     {
       "name": "Marchesa, the Black Rose",
@@ -95,7 +97,7 @@ Le bouton **💾** (ou **Ctrl+S**) réécrit directement le fichier du dernier e
 }
 ```
 
-Champs par carte : `name` (nom anglais canonique), `qty`, `variant` (nom de reskin), `group` (groupe custom), `cmd` (commandant), `status` (`todo` / `wip` / `done`), `foil`, `proxyImg` (image du proxy : `lib:<dossier>/<chemin>` pour un fichier d'un dossier de proxys, sinon une URL `https://…`, ou un ancien lien `file:///…`), et pour une carte double face `proxyImg2` (image du verso, même format).
+Champs par carte : `name` (nom anglais canonique), `qty`, `variant` (nom de reskin), `group` (groupe custom), `cmd` (commandant), `status` (`todo` / `wip` / `done`), `foil`, `proxyImg` (image du proxy : `lib:<dossier>/<chemin>` pour un fichier d'un dossier de proxys, sinon une URL `https://…`, ou un ancien lien `file:///…`), et pour une carte double face `proxyImg2` (image du verso, même format). Au niveau du deck, `back` (facultatif) est l'image du dos des cartes, au même format que `proxyImg`.
 
 ---
 
@@ -155,7 +157,7 @@ La connexion est directe entre les joueurs (pair-à-pair, via PeerJS) : il n'y a
 - **Zoom du plateau** (− 100 % + en haut, ou Ctrl + molette) : de 40 % (cartes plus petites pour faire de la place) à 300 % (par pas de 10 %, puis de 25 % au-delà de 150 %), réglage propre à chaque joueur et mémorisé.
 - **Devenir une créature** : clic droit sur un artefact, un enchantement, un terrain… → « Devenir une créature… » (permanent ou jusqu'à la fin du tour), avec la force / endurance voulue (laisser vide pour garder celle imprimée, ex. un véhicule). Il peut alors attaquer, bloquer et recevoir des bonus. « Ne plus être une créature » le rend normal. À l'inverse, une créature peut cesser d'en être une (ex. un dieu de Theros sous sa dévotion), puis « Redevenir une créature ». Marche aussi sur une sélection.
 - **Dévotion** : l'en-tête de chaque joueur affiche sa dévotion à chaque couleur (une pastille par couleur, seulement celles qui comptent) : le nombre de symboles de mana de cette couleur dans les coûts des permanents qu'il contrôle. Un symbole hybride compte pour ses deux couleurs, un symbole phyrexian pour sa couleur ; une carte face cachée ne compte pas, une carte transformée compte avec le coût de sa face visible.
-- **Proxys découpés** (bouton à côté du zoom) : les images proxy préparées pour l'impression ont des fonds perdus (63 × 88 mm + 3 mm par côté). Ce réglage les rogne pour montrer la carte telle qu'elle sera une fois découpée. Les images Scryfall ne sont pas touchées. Le réglage est propre à chaque joueur et mémorisé.
+- **Proxys découpés** (bouton à côté du zoom) : les images proxy préparées pour l'impression ont des fonds perdus (63 × 88 mm + 3 mm par côté). Ce réglage les rogne pour montrer la carte telle qu'elle sera une fois découpée ; il s'applique aussi au dos personnalisé d'un deck. Les images Scryfall ne sont pas touchées. Le réglage est propre à chaque joueur et mémorisé.
 - **Disposition** (bouton à côté du zoom) : les plateaux sont côte à côte par défaut (adversaires à gauche, ton plateau à droite), ce qui donne des plateaux plus hauts à deux joueurs. Ils peuvent aussi être l'un au-dessus de l'autre. Le réglage est mémorisé.
 - **Fouiller une zone** (bibliothèque, cimetière, exil) : le filtre cherche dans le nom de la carte, le nom du fichier proxy et le type, sans tenir compte des accents. Les filtres de type se cumulent (Terrains + Artefacts, par exemple). Un second clic enlève un filtre, et « Tout » les enlève tous.
 - **⌂** en haut à gauche (ou « ← Accueil ») : retour à la page d'accueil du site.

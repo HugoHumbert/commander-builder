@@ -504,3 +504,53 @@ describe("dossiers de proxys (Firefox : sélection à chaque session)", () => {
     assert.deepEqual(libRows(app), [["📁 Proxys", "⚠ à resélectionner"]]);
   });
 });
+
+describe("dos des cartes du deck", () => {
+  test("bouton du deck : choisir, retrouver, retirer (annulable)", async () => {
+    const app = await open({ stored: deckState([{ name: JUDITH }]) });
+    const btn = app.$("#backBtn");
+    assert.ok(!btn.classList.contains("on"));
+    btn.click();
+    assert.equal(app.$("#imgTitle").textContent, "Dos des cartes");
+    assert.ok(app.$("#imgSides").hidden, "pas de recto / verso");
+    assert.equal(app.$("#imgRemove").style.visibility, "hidden");
+    app.$("#imgInp").value = "https://ex.com/dos.png";
+    app.$("#imgOk").click();
+    assert.equal(app.run("active()").back, "https://ex.com/dos.png");
+    assert.equal(cardImg(app), "", "aucune carte touchée");
+    await tick(5);
+    assert.ok(btn.classList.contains("on"));
+    assert.match(btn.querySelector(".bk").style.backgroundImage, /dos\.png/);
+    // persisté avec le deck
+    assert.equal(
+      JSON.parse(app.window.localStorage.getItem("mtg-cmdr-decks")).decks[0]
+        .back,
+      "https://ex.com/dos.png",
+    );
+    btn.click();
+    assert.equal(app.$("#imgInp").value, "https://ex.com/dos.png");
+    app.$("#imgRemove").click();
+    assert.equal(app.run("active()").back, undefined);
+    await app.run("doUndo()");
+    assert.equal(app.run("active()").back, "https://ex.com/dos.png");
+  });
+
+  test("le titre de la fenêtre redevient « Image du proxy » pour une carte", async () => {
+    const app = await open({ stored: deckState([{ name: JUDITH }]) });
+    app.$("#backBtn").click();
+    app.$("#imgCancel").click();
+    openDlg(app);
+    assert.equal(app.$("#imgTitle").textContent, "Image du proxy");
+  });
+
+  test("export JSON, import et duplication gardent le dos", async () => {
+    const app = await open({ stored: deckState([{ name: JUDITH }]) });
+    app.run("active().back = 'https://ex.com/dos.png'");
+    const j = JSON.parse(app.run("exportJSON()"));
+    assert.equal(j.back, "https://ex.com/dos.png");
+    await app.run(`doImport(${JSON.stringify(JSON.stringify(j))})`);
+    assert.equal(app.run("active()").back, "https://ex.com/dos.png");
+    app.$("#dupDeck").click();
+    assert.equal(app.run("active()").back, "https://ex.com/dos.png");
+  });
+});
