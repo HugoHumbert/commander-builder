@@ -838,3 +838,119 @@ describe("cartes double face", () => {
     assert.equal(Core.faceName(s.cards["p1-c1"]), "Fire // Ice");
   });
 });
+
+describe("presser un joueur", () => {
+  test("le journal note qui presse qui, avec le petit mot choisi", () => {
+    const s = table(2);
+    act(s, "p1", { type: "hurry", to: "p2", i: 2 });
+    assert.equal(
+      lastLog(s),
+      "⏳ Joueur 1 presse Joueur 2 : « " + Core.HURRY[2] + " »",
+    );
+    const n = s.log.length;
+    act(s, "p1", { type: "hurry", to: "p1", i: 0 });
+    act(s, "p1", { type: "hurry", to: "zz", i: 0 });
+    act(s, "zz", { type: "hurry", to: "p1", i: 0 });
+    assert.equal(s.log.length, n, "soi-même, inconnu : ignoré");
+    act(s, "p2", { type: "hurry", to: "p1", i: Core.HURRY.length + 1 });
+    assert.match(
+      lastLog(s),
+      new RegExp(Core.HURRY[1].replace(/[.?]/g, "\\$&")),
+    );
+  });
+});
+
+describe("premier joueur tiré au sort (CR 103.1)", () => {
+  const keep = (s, pid, first) =>
+    act(s, pid, { type: "keep", pid, cids: [], first });
+
+  test("le tirage a lieu quand le dernier joueur garde sa main, avec le joueur choisi par l'action", () => {
+    const s = table(3);
+    assert.equal(s.first, null);
+    keep(s, "p1", "p3");
+    keep(s, "p2", "p1");
+    assert.equal(s.first, null, "pas encore : p3 choisit sa main");
+    assert.equal(s.turn, "p1");
+    act(s, "p3", { type: "turn" });
+    keep(s, "p3", "p2");
+    assert.equal(s.turn, "p2");
+    assert.equal(s.turnNo, 1, "le tirage ramène au tour 1");
+    assert.equal(s.first.pid, "p2");
+    assert.equal(s.first.n, 3);
+    assert.equal(
+      lastLog(s),
+      "🎲 Tirage au sort entre les 3 joueurs : Joueur 2 commence la partie.",
+    );
+    // une seule fois
+    act(s, "p1", { type: "turn" });
+    act(s, "p1", { type: "mulligan", pid: "p1", order: [] });
+    assert.equal(s.turn, "p3");
+  });
+
+  test("un joueur seul : pas de tirage ; il a lieu quand un deuxième joueur arrive et garde", () => {
+    const s = table(1);
+    keep(s, "p1", "p1");
+    assert.equal(s.first, null);
+    Core.apply(s, {
+      type: "join",
+      by: "p2",
+      ts: ++ts,
+      player: { id: "p2", name: "Joueur 2" },
+      cards: [{ id: "x1", name: "X" }],
+      order: ["x1"],
+    });
+    keep(s, "p2", "p2");
+    assert.equal(s.first.pid, "p2");
+    assert.equal(s.turn, "p2");
+  });
+
+  test("un joueur qui arrive pendant le premier tour relance le tirage, pas après", () => {
+    const s = table(2);
+    keep(s, "p1", "p1");
+    keep(s, "p2", "p1");
+    assert.equal(s.first.pid, "p1");
+    const join = (id) =>
+      Core.apply(s, {
+        type: "join",
+        by: id,
+        ts: ++ts,
+        player: { id, name: id },
+        cards: [{ id: id + "x", name: "X" }],
+        order: [id + "x"],
+      });
+    join("p3");
+    assert.equal(s.first, null);
+    keep(s, "p3", "p3");
+    assert.equal(s.first.pid, "p3");
+    act(s, "p3", { type: "turn" });
+    join("p4");
+    assert.equal(s.first.pid, "p3", "partie commencée : pas de nouveau tirage");
+  });
+
+  test("joueur éliminé exclu ; choix invalide → premier joueur en lice ; ancienne sauvegarde sans tirage", () => {
+    const s = table(3);
+    act(s, "p1", { type: "concede", pid: "p1" });
+    keep(s, "p2", "p1");
+    keep(s, "p3", "zzz");
+    assert.equal(s.first.pid, "p2");
+    assert.equal(s.first.n, 2);
+    const old = table(2);
+    delete old.first;
+    keep(old, "p1", "p2");
+    keep(old, "p2", "p2");
+    assert.equal(old.first, undefined);
+    assert.equal(old.turn, "p1");
+  });
+
+  test("nouvelle partie : le tirage est refait après les mains gardées", () => {
+    const s = table(2);
+    keep(s, "p1", "p1");
+    keep(s, "p2", "p1");
+    act(s, "p1", { type: "newGame", first: "p1" });
+    assert.equal(s.first, null);
+    assert.match(lastLog(s), /tiré au sort quand chacun aura gardé sa main/);
+    keep(s, "p1", "p2");
+    keep(s, "p2", "p2");
+    assert.equal(s.turn, "p2");
+  });
+});

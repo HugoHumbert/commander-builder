@@ -2118,8 +2118,11 @@ describe("combat", () => {
     const { t: host, code } = await seated({ hub });
     const guest = await guestOf(hub, code);
     await waitFor(() => host.run("S.order.length") === 2);
+    // le tirage au sort (au dernier « garder ») désigne Alice
+    guest.run("pickFirst = () => S.order[0]");
     host.$("#bkeep").click();
     guest.$("#bkeep").click();
+    await waitFor(() => host.run("!!S.first"), { msg: "tirage au sort" });
     const rat = await ratOnField(host),
       grat = await ratOnField(guest);
     await host.painted();
@@ -2505,5 +2508,112 @@ describe("dos des cartes personnalisé", () => {
       t.run("store('cmdtable-decks')").Rakdos.back,
       "https://ex.test/dos.png",
     );
+  });
+});
+
+describe("révéler", () => {
+  test("régression : celui qui révèle voit aussi la carte, sous son nom de proxy", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    const cid = host.run(
+      `Object.values(S.cards).find((c) => c.owner === myId && c.name === ${JSON.stringify(JUDITH)}).id`,
+    );
+    await host.act({ type: "reveal", cids: [cid] });
+    const r = host.$("#reveal");
+    assert.equal(r.style.display, "grid", "affichée chez celui qui révèle");
+    assert.match(r.querySelector("h2").textContent, /^Tu révèles/);
+    assert.equal(r.querySelector(".cell small").textContent, "Dame Papillon");
+    await waitFor(() => guest.$("#reveal").style.display === "grid", {
+      msg: "affichée chez l'adversaire",
+    });
+    assert.match(guest.$("#reveal h2").textContent, /^Alice révèle/);
+    assert.equal(guest.$("#reveal .cell small").textContent, "Dame Papillon");
+  });
+});
+
+describe("presser un adversaire", () => {
+  test("le sablier de l'adversaire : bruit, tremblement et petit mot chez lui seulement, puis délai", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    await host.painted();
+    const gid = guest.run("myId");
+    assert.equal(
+      host.$$("[data-hurry]").length,
+      1,
+      "pas sur son propre plateau",
+    );
+    for (const t of [host, guest])
+      t.run("window.played = []; sfx = (n) => played.push(n)");
+    host.$(`[data-hurry="${gid}"]`).click();
+    await waitFor(() => guest.$("#hurryfx").classList.contains("on"), {
+      msg: "annonce chez Bob",
+    });
+    assert.match(guest.$("#hurryfx").textContent, /Alice s'impatiente/);
+    const i = guest.run("S.log[S.log.length - 1].m");
+    assert.match(i, /^⏳ Alice presse Bob : « .+ »$/);
+    assert.ok(i.includes(guest.$("#hurryfx .hmsg").textContent.slice(2, -2)));
+    assert.ok(guest.run("document.body.classList.contains('shake')"));
+    assert.deepEqual(guest.run("played"), ["hurry"]);
+    assert.ok(!host.$("#hurryfx").classList.contains("on"), "rien chez Alice");
+    assert.ok(!host.run("played").includes("hurry"));
+    assert.match(host.$("#toast").textContent, /Message envoyé à Bob/);
+    // anti-spam : pas deux fois de suite
+    const n = host.run("S.log.length");
+    host.$(`[data-hurry="${gid}"]`).click();
+    await host.painted();
+    assert.equal(host.run("S.log.length"), n);
+    assert.match(host.$("#toast").textContent, /Patience/);
+  });
+});
+
+describe("premier joueur tiré au sort", () => {
+  test("quand chacun a gardé sa main : annonce chez tous, journal, étiquette, sons", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    const hid = host.run("myId"),
+      gid = guest.run("myId");
+    for (const t of [host, guest])
+      t.run("window.played = []; sfx = (n) => played.push(n)");
+    host.$("#bkeep").click();
+    await waitFor(() => guest.run(`S.players[${JSON.stringify(hid)}].kept`));
+    assert.equal(host.run("S.first"), null, "Bob n'a pas encore gardé");
+    assert.ok(!host.$("#drawfx").classList.contains("on"));
+    guest.run(`pickFirst = () => ${JSON.stringify(gid)}`);
+    guest.$("#bkeep").click();
+    await waitFor(() => host.run("!!S.first"), { msg: "tirage chez l'hôte" });
+    await waitFor(() => guest.run("!!S.first"), { msg: "tirage chez Bob" });
+    for (const t of [host, guest]) {
+      await t.painted();
+      assert.equal(t.run("S.turn"), gid);
+      assert.ok(t.$("#drawfx").classList.contains("on"), "annonce affichée");
+      assert.match(t.$("#drawfx .dtitle").textContent, /Tirage au sort/);
+      assert.match(
+        t.$("#log").textContent,
+        /🎲 Tirage au sort entre les 2 joueurs : Bob commence la partie\./,
+      );
+    }
+    await waitFor(() => guest.$("#drawfx").classList.contains("done"), {
+      msg: "fin du défilement",
+    });
+    assert.equal(guest.$("#drawfx .dname").textContent, "Bob");
+    assert.equal(guest.$("#drawfx .dres").textContent, "Tu commences !");
+    await waitFor(() => host.$("#drawfx").classList.contains("done"));
+    assert.equal(host.$("#drawfx .dres").textContent, "Bob commence !");
+    assert.ok(guest.run("played").includes("myturn"));
+    assert.ok(host.run("played").includes("turn"));
+    assert.ok(host.run("played").includes("tick"), "les noms défilent");
+    // étiquette sur le plateau du premier joueur pendant le premier tour
+    await host.painted();
+    const tag = host.$("#opps .tag.first");
+    assert.ok(tag && /tiré au sort/.test(tag.textContent));
+    host.run("act({ type: 'turn' })");
+    await host.painted();
+    assert.equal(host.$(".tag.first"), null, "disparaît au tour 2");
   });
 });

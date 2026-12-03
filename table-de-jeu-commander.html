@@ -1646,9 +1646,155 @@
         padding: 0 6px;
         font-size: 11px;
       }
-      .tag.mull {
+      .tag.mull,
+      .tag.first {
         color: var(--gold);
         border-color: var(--gold);
+      }
+      /* tirage au sort du premier joueur */
+      #drawfx {
+        position: fixed;
+        left: 50%;
+        top: 34%;
+        translate: -50% 0;
+        z-index: 111;
+        min-width: 320px;
+        padding: 16px 40px 18px;
+        border-radius: 10px;
+        border: 2px solid var(--gold1);
+        background: linear-gradient(#3b2614, #1a0f08);
+        box-shadow:
+          inset 0 0 0 4px #00000066,
+          0 0 40px #ffcf6b55,
+          0 10px 30px #000c;
+        text-align: center;
+        pointer-events: none;
+        display: none;
+      }
+      #drawfx.on {
+        display: block;
+        animation: drawin 0.25s ease-out;
+      }
+      #drawfx .dtitle {
+        color: var(--gold1);
+        font:
+          700 15px Cinzel,
+          serif;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+      }
+      #drawfx .dname {
+        font:
+          900 34px Cinzel,
+          serif;
+        margin-top: 6px;
+        text-shadow: 0 2px 2px #000;
+        min-height: 42px;
+      }
+      #drawfx.done .dname {
+        animation: drawpick 0.5s ease-out;
+      }
+      #drawfx .dres {
+        color: var(--gold1);
+        font:
+          700 18px Cinzel,
+          serif;
+        min-height: 24px;
+      }
+      #hurryfx {
+        position: fixed;
+        left: 50%;
+        top: 30%;
+        translate: -50% 0;
+        z-index: 111;
+        max-width: min(560px, calc(100vw - 32px));
+        padding: 14px 32px 16px;
+        border-radius: 10px;
+        border: 2px solid var(--blood2);
+        background: linear-gradient(#3a1414, #1a0808);
+        box-shadow:
+          inset 0 0 0 4px #00000066,
+          0 0 40px #e0404055,
+          0 10px 30px #000c;
+        text-align: center;
+        pointer-events: none;
+        display: none;
+      }
+      #hurryfx.on {
+        display: block;
+        animation: hurryin 0.6s ease-out;
+      }
+      #hurryfx .dtitle {
+        color: #ff9a8a;
+        font:
+          700 15px Cinzel,
+          serif;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+      }
+      #hurryfx .hmsg {
+        margin-top: 8px;
+        color: #fff2e0;
+        font:
+          italic 600 22px "Shippori Mincho",
+          serif;
+      }
+      .bhead .hurry {
+        color: var(--blood2);
+      }
+      body.shake #app {
+        animation: shake 0.5s 2;
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          translate: 0 0;
+        }
+        20% {
+          translate: -6px 2px;
+        }
+        40% {
+          translate: 5px -2px;
+        }
+        60% {
+          translate: -4px 1px;
+        }
+        80% {
+          translate: 3px -1px;
+        }
+      }
+      @keyframes hurryin {
+        0% {
+          opacity: 0;
+          scale: 1.6;
+          rotate: -4deg;
+        }
+        30% {
+          opacity: 1;
+          scale: 0.95;
+          rotate: 2deg;
+        }
+        50% {
+          rotate: -2deg;
+        }
+        70% {
+          rotate: 1deg;
+          scale: 1;
+        }
+      }
+      @keyframes drawin {
+        from {
+          opacity: 0;
+          scale: 0.6;
+        }
+      }
+      @keyframes drawpick {
+        40% {
+          scale: 1.25;
+          text-shadow:
+            0 0 18px #ffcf6b,
+            0 2px 2px #000;
+        }
       }
       #mullbar {
         position: absolute;
@@ -2911,6 +3057,8 @@
     <div id="preview"></div>
     <div id="marquee"></div>
     <div id="banner"></div>
+    <div id="drawfx"></div>
+    <div id="hurryfx"></div>
     <div id="over"></div>
     <div id="modal"></div>
     <div id="reveal"></div>
@@ -2935,6 +3083,21 @@
           exile: "exil",
           command: "zone de commandement",
         };
+        // petits mots pour presser un joueur (action « hurry »)
+        const HURRY = [
+          "Prends ton temps, hein. On n'a que ça à faire.",
+          "Pas de souci, je vais juste vieillir un peu en attendant.",
+          "C'est du Commander, pas des échecs par correspondance.",
+          "J'ai eu le temps de construire un deck entier en t'attendant.",
+          "Le soleil se couche. Ton tour, lui, non.",
+          "Respire. Puis joue. Surtout, joue.",
+          "Oh, tu réfléchis ? Pardon, je croyais que tu dormais.",
+          "Mes créatures ont pris leur retraite en t'attendant.",
+          "Je ne dis rien. Mais je n'en pense pas moins.",
+          "Ta main ne va pas se jouer toute seule, tu sais.",
+          "On peut aussi voter pour savoir si tu joues ce soir.",
+          "Si tu cherches la carte parfaite, elle n'est pas dans ta main.",
+        ];
         const START_LIFE = 40,
           CMD_LETHAL = 21;
         function newState() {
@@ -2945,6 +3108,8 @@
             turn: null,
             turnNo: 0,
             over: null,
+            // tirage au sort du premier joueur : null = à faire quand chacun aura gardé sa main
+            first: null,
             log: [],
           };
         }
@@ -3371,6 +3536,35 @@
         // Mulligan de Londres (CR 103.5) : en gardant, on met au-dessous autant de cartes que
         // de mulligans pris ; le premier est gratuit (CR 103.5c, conseillé aussi en duel Commander).
         const mullBottom = (p) => Math.max(0, (p.mull || 0) - 1);
+        /* Premier joueur tiré au sort (CR 103.1) dès que tous les joueurs encore en lice ont
+           gardé leur main, à au moins deux. Le hasard vient de l'action (a.first, choisi par
+           le client), le cœur reste déterministe. s.first vaut null tant que le tirage est à
+           faire ; undefined (anciennes sauvegardes) : pas de tirage. */
+        function drawFirst(s, a) {
+          if (s.first !== null) return;
+          const live = s.order.filter((id) => !s.players[id].out);
+          if (live.length < 2 || !live.every((id) => s.players[id].kept))
+            return;
+          const pid = live.indexOf(a.first) >= 0 ? a.first : live[0];
+          s.turn = pid;
+          s.turnNo = 1;
+          s.combat = null;
+          s.first = {
+            pid: pid,
+            n: live.length,
+            ts: a.ts || 0,
+            by: a.by || null,
+          };
+          say(
+            s,
+            a,
+            "🎲 Tirage au sort entre les " +
+              live.length +
+              " joueurs : " +
+              s.players[pid].name +
+              " commence la partie.",
+          );
+        }
         // raison pour laquelle un joueur a perdu, ou "" (CR 704.5a, 704.5c, 903.10a)
         function lethal(s, p) {
           if (p.life <= 0) return p.life + " PV";
@@ -3611,6 +3805,8 @@
               // dos des cartes du deck : URL web ou clé p:… d'une image partagée
               p.back = typeof d.back === "string" ? d.back.slice(0, 500) : "";
               p.online = true;
+              // un joueur qui s'installe avant le 2e tour : le tirage au sort est (re)fait
+              if ((s.turnNo || 0) <= 1) s.first = null;
               (a.cards || []).forEach((x) => {
                 const c = mkCard(x, d.id);
                 s.cards[c.id] = c;
@@ -3685,12 +3881,15 @@
               s.combat = null;
               s.turnNo = s.order.length ? 1 : 0;
               s.turn = s.players[a.first] ? a.first : s.order[0] || null;
+              s.first = null;
               say(
                 s,
                 a,
                 who +
                   " lance une nouvelle partie. " +
-                  (s.turn ? s.players[s.turn].name + " commence." : ""),
+                  (s.order.length > 1
+                    ? "Le premier joueur sera tiré au sort quand chacun aura gardé sa main."
+                    : ""),
               );
               break;
             }
@@ -4017,6 +4216,7 @@
                     ? " et met " + pl(n, "carte") + " sous sa bibliothèque."
                     : "."),
               );
+              drawFirst(s, a);
               break;
             }
             case "counter": {
@@ -4639,6 +4839,22 @@
               say(s, a, who + " : " + String(a.text || "").slice(0, 200));
               break;
             }
+            case "hurry": {
+              const p = s.players[a.to];
+              if (!me || !p || p.id === a.by) break;
+              say(
+                s,
+                a,
+                "⏳ " +
+                  who +
+                  " presse " +
+                  p.name +
+                  " : « " +
+                  HURRY[(a.i >>> 0) % HURRY.length] +
+                  " »",
+              );
+              break;
+            }
           }
           return s;
         }
@@ -4649,6 +4865,7 @@
           CMD_LETHAL: CMD_LETHAL,
           START_LIFE: START_LIFE,
           mullBottom: mullBottom,
+          HURRY: HURRY,
           lethal: lethal,
           ptOf: ptOf,
           faceName: faceName,
@@ -5411,6 +5628,22 @@
           chime(a, out, t + 0.27, 2094, 0.6, 0.015);
           thump(a, out, t, 0.08, 130);
         },
+        // on me presse : réveil grinçant, deux notes carrées qui alternent vite
+        hurry: (a, out, t) => {
+          const o = a.createOscillator(),
+            g = a.createGain();
+          o.type = "square";
+          for (let i = 0; i < 14; i++)
+            o.frequency.setValueAtTime(i % 2 ? 740 : 988, t + i * 0.065);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(0.05, t + 0.01);
+          g.gain.setValueAtTime(0.05, t + 0.85);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
+          o.connect(g).connect(out);
+          o.start(t);
+          o.stop(t + 1);
+          thump(a, out, t, 0.1, 90);
+        },
         ping: (a, out, t) => {
           chime(a, out, t, 1250, 0.12, 0.05);
           chime(a, out, t + 0.15, 1250, 0.12, 0.04);
@@ -5935,6 +6168,12 @@
             break;
           case "keep":
             sfx("place");
+            if (
+              S.first &&
+              S.first.ts === (a.ts || 0) &&
+              S.first.by === (a.by || null)
+            )
+              showDraw(S.first);
             break;
           case "shuffle":
           case "mulligan":
@@ -6009,6 +6248,10 @@
           case "chat":
             if (a.by !== myId) sfx("tick");
             break;
+          case "hurry":
+            if (a.to === myId) showHurry(a);
+            else if (a.by !== myId) sfx("tick");
+            break;
           case "endGame":
             sfx("end");
             break;
@@ -6039,8 +6282,87 @@
         void b.offsetWidth;
         b.classList.add("on");
       }
+      /* Tirage au sort du premier joueur : les noms défilent puis s'arrêtent sur l'élu. */
+      let drawT = [];
+      function showDraw(f) {
+        const o = $("#drawfx"),
+          live = S.order.filter((id) => !S.players[id].out),
+          name = h("div", { class: "dname" }),
+          res = h("div", { class: "dres" });
+        drawT.forEach(clearTimeout);
+        drawT = [];
+        o.replaceChildren(
+          h("div", { class: "dtitle" }, "🎲 Tirage au sort"),
+          name,
+          res,
+        );
+        o.className = "on";
+        const show = (id) => {
+          name.textContent = pname(id);
+          name.style.color = (S.players[id] || {}).color || "";
+        };
+        // ~14 noms qui ralentissent, le dernier est l'élu
+        const steps = 14,
+          start = live.indexOf(f.pid) - steps + live.length * 20;
+        let t = 0;
+        for (let i = 0; i <= steps; i++) {
+          t += 40 + i * i * 2.2;
+          const id = live[(start + i) % live.length] || f.pid;
+          drawT.push(
+            setTimeout(() => {
+              show(i === steps ? f.pid : id);
+              if (i < steps) sfx("tick");
+            }, t),
+          );
+        }
+        drawT.push(
+          setTimeout(() => {
+            o.classList.add("done");
+            res.textContent =
+              f.pid === myId ? "Tu commences !" : pname(f.pid) + " commence !";
+            sfx(f.pid === myId ? "myturn" : "turn");
+          }, t + 60),
+          setTimeout(() => (o.className = ""), t + 3200),
+        );
+      }
+      /* Un joueur me presse : bruit désagréable, table qui tremble et son petit mot. */
+      function showHurry(a) {
+        const o = $("#hurryfx");
+        o.replaceChildren(
+          h("div", { class: "dtitle" }, "⏳ " + pname(a.by) + " s'impatiente"),
+          h(
+            "div",
+            { class: "hmsg" },
+            "« " + Core.HURRY[(a.i >>> 0) % Core.HURRY.length] + " »",
+          ),
+        );
+        o.className = "";
+        void o.offsetWidth;
+        o.className = "on";
+        document.body.classList.remove("shake");
+        void document.body.offsetWidth;
+        document.body.classList.add("shake");
+        sfx("hurry");
+        clearTimeout(showHurry.t);
+        showHurry.t = setTimeout(() => {
+          o.className = "";
+          document.body.classList.remove("shake");
+        }, 4000);
+      }
+      // presser un adversaire : au plus une fois toutes les HURRY_MS par joueur visé
+      const HURRY_MS = 10000,
+        hurried = {};
+      function hurry(pid) {
+        if (!me() || pid === myId || !S.players[pid]) return;
+        const now = Date.now();
+        if (now - (hurried[pid] || 0) < HURRY_MS)
+          return toast("Patience… toi aussi, tu peux attendre un peu.");
+        hurried[pid] = now;
+        act({ type: "hurry", to: pid, i: rnd(Core.HURRY.length) });
+        toast("Message envoyé à " + pname(pid) + ".");
+      }
+      // cartes révélées : montrées à tout le monde, y compris à celui qui les révèle
       function showReveal(a) {
-        if (a.by === myId) return;
         const cs = (a.cids || []).map((id) => S.cards[id]).filter(Boolean);
         if (!cs.length) return;
         const r = $("#reveal");
@@ -6048,7 +6370,12 @@
           h(
             "div",
             {},
-            h("h2", {}, pname(a.by) + " révèle" + (a.what ? " " + a.what : "")),
+            h(
+              "h2",
+              {},
+              (a.by === myId ? "Tu révèles" : pname(a.by) + " révèle") +
+                (a.what ? " " + a.what : ""),
+            ),
             h(
               "div",
               { class: "grid" },
@@ -6059,7 +6386,7 @@
                     "div",
                     { class: "cell" },
                     cardEl(c, { peek: true, face: true }),
-                    h("small", {}, c.name),
+                    h("small", {}, Core.cardName(c)),
                   ),
                 ),
             ),
@@ -6304,6 +6631,20 @@
               "choisit sa main" + (p.mull ? " · mulligan ×" + p.mull : ""),
             ),
           );
+        if (S.first && S.first.pid === p.id && S.turnNo === 1)
+          stTags.push(
+            h(
+              "span",
+              {
+                class: "tag first",
+                title:
+                  "Premier joueur, tiré au sort entre les " +
+                  S.first.n +
+                  " joueurs",
+              },
+              "🎲 tiré au sort",
+            ),
+          );
         const dead = !p.out && Core.lethal(S, p);
         if (dead)
           stTags.push(
@@ -6401,6 +6742,21 @@
             { class: "more", "data-more": p.id, title: "Options du joueur" },
             ico("more"),
           ),
+          mine || p.out || !me()
+            ? null
+            : h(
+                "button",
+                {
+                  class: "more hurry",
+                  "data-hurry": p.id,
+                  title:
+                    "Presser " +
+                    p.name +
+                    " : bruit désagréable et petit mot garantis",
+                  "aria-label": "Presser " + p.name,
+                },
+                ico("hourglass"),
+              ),
           stTags,
           mine ? null : h("span", { class: "r" }, ohandEl(p)),
         );
@@ -7916,6 +8272,11 @@
         const cd = t.closest("[data-cmdd]");
         if (cd) {
           openCmdDmg(cd.dataset.cmdd);
+          return;
+        }
+        const hb = t.closest("[data-hurry]");
+        if (hb) {
+          hurry(hb.dataset.hurry);
           return;
         }
         const more = t.closest("[data-more]");
@@ -9657,12 +10018,18 @@
           order: shuffled(m.zones.library.concat(m.zones.hand)),
         });
       }
+      // joueur tiré au sort, envoyé avec chaque « garder » : seul le dernier sert (drawFirst)
+      function pickFirst() {
+        const live = S.order.filter((id) => !S.players[id].out);
+        return live[rnd(live.length)] || null;
+      }
       // garder : choisir les cartes à mettre sous la bibliothèque (une par mulligan payant)
       function keepHand() {
         const m = me();
         if (!deciding()) return;
         const n = Math.min(Core.mullBottom(m), m.zones.hand.length);
-        if (!n) return act({ type: "keep", pid: myId, cids: [] });
+        if (!n)
+          return act({ type: "keep", pid: myId, cids: [], first: pickFirst() });
         const picked = [],
           grid = h("div", { class: "grid", id: "keepgrid" }),
           info = h("div", {}),
@@ -9710,7 +10077,12 @@
           ok.disabled = picked.length !== n;
         };
         ok.onclick = () => {
-          act({ type: "keep", pid: myId, cids: picked.slice() });
+          act({
+            type: "keep",
+            pid: myId,
+            cids: picked.slice(),
+            first: pickFirst(),
+          });
           closeModal();
         };
         openModal(
@@ -10174,6 +10546,7 @@
           ["tick", "Compteur"],
           ["turn", "Tour"],
           ["myturn", "Mon tour"],
+          ["hurry", "On me presse"],
         ];
         openModal(
           "Aide et raccourcis",
