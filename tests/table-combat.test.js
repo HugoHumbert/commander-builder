@@ -107,6 +107,42 @@ describe("combat", () => {
     assert.equal(lastLog(s), "Fin du combat.");
   });
 
+  test("terminer : l'attaquant inflige les blessures et termine le combat en une fois", () => {
+    const s = table(2);
+    cb(s, "p1", { op: "start", defs: ["p2"] });
+    cb(s, "p1", { op: "att", cids: ["p1-cmd", "p1-a"], to: "p2" });
+    readyAll(s);
+    readyAll(s);
+    assert.equal(s.combat.step, "damage");
+    cb(s, "p2", { op: "finish" });
+    assert.ok(s.combat, "seul l'attaquant termine");
+    cb(s, "p1", { op: "finish" });
+    assert.equal(s.combat, null);
+    assert.equal(s.players.p2.life, 33);
+    assert.equal(s.players.p2.cmd["p1-cmd"], 5);
+    assert.match(s.log[s.log.length - 2].m, /inflige ses blessures de combat/);
+    assert.equal(lastLog(s), "Fin du combat.");
+  });
+
+  test("terminer sans blessures : aucun PV retiré ; blessures déjà infligées : pas deux fois", () => {
+    const s = table(2);
+    cb(s, "p1", { op: "start", defs: ["p2"] });
+    cb(s, "p1", { op: "att", cids: ["p1-a"], to: "p2" });
+    readyAll(s);
+    readyAll(s);
+    cb(s, "p1", { op: "finish", nodmg: true });
+    assert.equal(s.combat, null);
+    assert.equal(s.players.p2.life, 40);
+    cb(s, "p1", { op: "start", defs: ["p2"] });
+    cb(s, "p1", { op: "att", cids: ["p1-c"], to: "p2" });
+    readyAll(s);
+    readyAll(s);
+    cb(s, "p1", { op: "dmg" });
+    cb(s, "p1", { op: "finish" });
+    assert.equal(s.players.p2.life, 36);
+    assert.equal(s.combat, null);
+  });
+
   test("modifier les attaquants retire les « prêt » déjà donnés", () => {
     const s = table(2);
     cb(s, "p1", { op: "start", defs: ["p2"] });

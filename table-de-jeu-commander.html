@@ -235,6 +235,52 @@
       body.side #handbar {
         grid-column: 1 / -1;
       }
+      /* 3 joueurs et plus : un plateau de même taille par joueur (3 colonnes, puis 2 rangées) */
+      body.side.grid #table {
+        grid-template-columns: repeat(var(--gcols, 2), minmax(0, 1fr));
+        grid-template-rows: repeat(var(--grows, 2), minmax(0, 1fr)) auto;
+      }
+      body.side.grid #opps,
+      body.side.grid #mine {
+        display: contents;
+      }
+      /* encart des terrains : en bas à gauche du champ de bataille, réduit, grossit au survol */
+      .bf .lands {
+        --ls: 0.55;
+        --cw: calc(min(8cqw, 30cqh) * var(--bz, 1) * var(--ls));
+        position: absolute;
+        left: 4px;
+        bottom: 4px;
+        z-index: 3;
+        max-width: calc(100% - 8px);
+        display: flex;
+        flex-wrap: wrap-reverse;
+        align-items: flex-end;
+        gap: 3px;
+        padding: 4px;
+        border: 1px dashed #c9a45c55;
+        border-radius: 8px;
+        background: #0007;
+        transition: background 0.15s;
+      }
+      .bf .lands:hover {
+        --ls: 1.5;
+        z-index: 7;
+        background: #000c;
+        box-shadow: 0 6px 20px #000c;
+      }
+      .bf .lands .card {
+        position: relative;
+        left: auto;
+        top: auto;
+        flex: none;
+        transition:
+          width 0.15s,
+          rotate 0.16s;
+      }
+      .bf .lands .card.tapped {
+        margin: 0 calc(var(--cw) * 0.2);
+      }
 
       /* Plateau d'un joueur */
       .board {
@@ -1910,6 +1956,13 @@
         overflow: hidden;
         text-overflow: ellipsis;
         min-width: 0;
+      }
+      #combatbar button.mini {
+        padding: 2px 8px;
+        font-size: 11px;
+        color: var(--mute);
+        background: none;
+        border-color: #ffffff22;
       }
       #combatbar .cbthreat {
         color: #ff8a7a;
@@ -3822,6 +3875,42 @@
             lethal: p.life - all <= 0 || cmdLethal,
           };
         }
+        // blessures de combat des attaquants non bloqués (PV et blessures de commandant)
+        function dealCombat(s, a, who) {
+          const k = s.combat,
+            d = combatDamage(s);
+
+          k.dealt = true;
+          const parts = [];
+          Object.keys(d).forEach((pid) => {
+            const p = s.players[pid];
+            if (!p || !d[pid].n) return;
+            p.life -= d[pid].n;
+            p.cmd = p.cmd || {};
+            let nc = 0;
+            for (const cid in d[pid].cmd) {
+              p.cmd[cid] = (p.cmd[cid] || 0) + d[pid].cmd[cid];
+              nc += d[pid].cmd[cid];
+            }
+            parts.push(
+              p.name +
+                " (" +
+                d[pid].n +
+                (nc ? ", dont " + nc + " de commandant" : "") +
+                ")",
+            );
+          });
+          say(
+            s,
+            a,
+            parts.length
+              ? who +
+                  " inflige ses blessures de combat : " +
+                  parts.join(", ") +
+                  "."
+              : "Aucune blessure de combat à infliger.",
+          );
+        }
         function combatStep(s, a, who) {
           const k = s.combat;
           const by = s.players[k.by];
@@ -4903,37 +4992,13 @@
                 if (cs.every((id) => k.ready[id])) combatStep(s, a, who);
               } else if (a.op === "dmg") {
                 if (k.step !== "damage" || by !== k.by || k.dealt) break;
-                const d = combatDamage(s);
-                k.dealt = true;
-                const parts = [];
-                Object.keys(d).forEach((pid) => {
-                  const p = s.players[pid];
-                  if (!p || !d[pid].n) return;
-                  p.life -= d[pid].n;
-                  p.cmd = p.cmd || {};
-                  let nc = 0;
-                  for (const cid in d[pid].cmd) {
-                    p.cmd[cid] = (p.cmd[cid] || 0) + d[pid].cmd[cid];
-                    nc += d[pid].cmd[cid];
-                  }
-                  parts.push(
-                    p.name +
-                      " (" +
-                      d[pid].n +
-                      (nc ? ", dont " + nc + " de commandant" : "") +
-                      ")",
-                  );
-                });
-                say(
-                  s,
-                  a,
-                  parts.length
-                    ? who +
-                        " inflige ses blessures de combat : " +
-                        parts.join(", ") +
-                        "."
-                    : "Aucune blessure de combat à infliger.",
-                );
+                dealCombat(s, a, who);
+              } else if (a.op === "finish") {
+                // un seul bouton pour l'attaquant : blessures (sauf nodmg), puis fin du combat
+                if (k.step !== "damage" || by !== k.by) break;
+                if (!k.dealt && !a.nodmg) dealCombat(s, a, who);
+                s.combat = null;
+                say(s, a, "Fin du combat.");
               } else if (a.op === "cancel") {
                 if (by !== k.by) break;
                 if (!k.dealt)
@@ -6376,6 +6441,7 @@
             break;
           case "combat": {
             const k = S.combat;
+            if (a.op === "finish" && !a.nodmg && st0 === "damage") sfx("down");
             if (a.op === "dmg") sfx("down");
             else if (cbStep !== st0) {
               sfx(cbStep ? "turn" : "tick");
@@ -6635,6 +6701,18 @@
         paintImg(e, ref);
         return e;
       }
+      // terrain rangé dans l'encart : pas une créature, pas face cachée, sans pièce attachée
+      function insetLand(c, hosts) {
+        return (
+          !c.faceDown &&
+          !c.att &&
+          !hosts[c.id] &&
+          /\bLand\b/.test(Core.faceTl(c)) &&
+          !Core.isCreature(c)
+        );
+      }
+      // grille à tailles égales : disposition côte à côte et au moins 3 joueurs
+      const gridOn = () => side && S.order.length >= 3;
       function cardEl(c, o) {
         o = o || {};
         const hidden = o.back || (c.faceDown && !o.peek);
@@ -6962,17 +7040,33 @@
             gl[c.grp] = id;
           }
         });
+        // plateaux en grille (3 joueurs et plus) : les terrains se rangent dans un encart
+        // réduit, qui grossit au survol
+        const inset = gridOn() ? h("div", { class: "lands" }) : null,
+          hosts = {};
+        if (inset)
+          z.battlefield.forEach((id) => {
+            const c = S.cards[id];
+            if (c && c.att) hosts[c.att] = true;
+          });
+        let nl = 0;
         z.battlefield.forEach((id) => {
           const c = S.cards[id];
           if (!c || (c.grp && gl[c.grp] !== id)) return;
-          bf.append(
-            cardEl(c, {
-              bf: true,
-              peek: c.ctrl === myId,
-              n: c.grp ? gn[c.grp] : 0,
-            }),
-          );
+          const e = cardEl(c, {
+            bf: true,
+            peek: c.ctrl === myId,
+            n: c.grp ? gn[c.grp] : 0,
+          });
+          if (inset && insetLand(c, hosts)) {
+            inset.append(e);
+            nl += c.grp ? gn[c.grp] : 1;
+          } else bf.append(e);
         });
+        if (inset && nl) {
+          inset.setAttribute("title", nl + (nl > 1 ? " terrains" : " terrain"));
+          bf.append(inset);
+        }
         return h(
           "section",
           {
@@ -7113,6 +7207,12 @@
       }
       function paint() {
         trackLife();
+        const grid = gridOn(),
+          nb = S.order.length + (me() ? 0 : 1),
+          gc = nb <= 3 ? nb : Math.ceil(nb / 2);
+        document.body.classList.toggle("grid", grid);
+        $("#table").style.setProperty("--gcols", gc);
+        $("#table").style.setProperty("--grows", Math.ceil(nb / gc));
         const before = snapshot(),
           m = me();
         const opps = $("#opps");
@@ -8350,6 +8450,20 @@
                 })),
               });
             else act({ type: "pos", cid: c.id, x: x, y: y });
+          } else if (pid === myId && !e.shiftKey) {
+            // posée sur mon champ de bataille depuis une autre zone : rangée d'office
+            // (terrains en bas, le reste en haut) ; Maj en lâchant : à l'endroit exact
+            const used = [];
+            d.group.forEach((id) => {
+              const p = freeSpot(S.cards[id], used);
+              act({
+                type: "move",
+                cid: id,
+                to: { pid: pid, zone: "battlefield" },
+                x: p.x,
+                y: p.y,
+              });
+            });
           } else
             d.group.forEach((id, i) =>
               act({
@@ -8378,8 +8492,11 @@
           }
         } else if (zone === c.zone) restore();
         else if (zone === "library") {
-          restore();
-          libDrop(d.group, e.clientX, e.clientY);
+          // par défaut sur le dessus ; Maj en lâchant : choisir (dessous, mélanger dedans)
+          if (e.shiftKey) {
+            restore();
+            libDrop(d.group, e.clientX, e.clientY);
+          } else moveTo(d.group, "library", "top");
         } else moveTo(d.group, zone);
       });
       document.addEventListener("pointercancel", () => {
@@ -8487,10 +8604,16 @@
       });
       const BASICS =
         /^(snow-covered )?(plains|island|swamp|mountain|forest|wastes)$/i;
-      const isLand = (c) => /\bland\b/i.test(c.tl || "") || BASICS.test(c.name);
+      // terrain, d'après la face jouée (« Éphémère // Terrain » n'est un terrain que côté verso)
+      const isLand = (c, side) => {
+        const f = String(c.tl || "").split(" // ");
+        return (
+          /\bland\b/i.test(f[side && f[1] ? 1 : 0] || "") || BASICS.test(c.name)
+        );
+      };
       // Emplacement libre : les terrains se rangent en bas, le reste en haut.
       // Place libre sur mon champ de bataille ; plus le plateau est dézoomé, plus la grille est serrée.
-      function freeSpot(c, used) {
+      function freeSpot(c, used, side) {
         const m = me(),
           z = bz,
           taken = (
@@ -8499,7 +8622,7 @@
               : []
           ).concat(used || []),
           rows = [];
-        if (c && isLand(c)) {
+        if (c && isLand(c, side == null ? c.side : side)) {
           for (let y = 56; y <= Math.max(56, 100 - 42 * z); y += 14 * z)
             rows.push(y);
           rows.push(42);
@@ -8528,7 +8651,7 @@
       function playCard(c, faceDown, side) {
         if (!c || !me()) return;
         justPlayed = { id: c.id, t: Date.now() };
-        const p = freeSpot(faceDown ? null : c);
+        const p = freeSpot(faceDown ? null : c, null, side ? 1 : 0);
         act({
           type: "move",
           cid: c.id,
@@ -9185,7 +9308,8 @@
         };
         let hint = "",
           extra = null,
-          okLabel = "Prêt";
+          okLabel = "Prêt",
+          pend = false;
         if (k.step === "attack") {
           if (iAtt) {
             hint = att.length
@@ -9296,20 +9420,27 @@
                 .join(", ")
             : "Aucune blessure aux joueurs";
           if (k.dealt) hint += " · infligées";
-          okLabel = "Terminer le combat";
-          if (iAtt && ids.length && !k.dealt)
+          // étape des blessures : l'attaquant résout tout d'un seul bouton (#cbok plus bas)
+          pend = !!ids.length && !k.dealt;
+          okLabel = pend
+            ? "Infliger les blessures et terminer"
+            : "Terminer le combat";
+          if (!iAtt) hint += " · " + pname(k.by) + " termine le combat";
+          else if (pend)
             extra = h(
               "button",
               {
-                id: "cbdmg",
-                class: "primary",
+                id: "cbnodmg",
+                class: "mini",
                 title:
-                  "Retire les PV (et ajoute les blessures de commandant). Initiative, piétinement, lien de vie… restent à gérer à la main.",
-                onclick: () => act({ type: "combat", op: "dmg" }),
+                  "Termine le combat sans retirer de PV (blessures déjà comptées à la main, par exemple)",
+                onclick: () =>
+                  act({ type: "combat", op: "finish", nodmg: true }),
               },
-              "Infliger les blessures",
+              "sans blessures",
             );
         }
+        const dmgStep = k.step === "damage";
         return h(
           "div",
           { id: "combatbar", class: "cbar" },
@@ -9323,36 +9454,52 @@
           h("span", { class: "cbh" }, hint),
           iDef && k.step !== "damage" ? threatTxt(myId) : null,
           extra,
-          h(
-            "span",
-            { class: "cbr" },
-            cs.map((id) =>
-              h(
+          dmgStep
+            ? null
+            : h(
                 "span",
-                {
-                  class: "cbready" + (k.ready[id] ? " on" : ""),
-                  style: "--pc:" + S.players[id].color,
-                  title: k.ready[id] ? "Prêt" : "En attente",
-                },
-                (k.ready[id] ? "✓ " : "○ ") + pname(id),
+                { class: "cbr" },
+                cs.map((id) =>
+                  h(
+                    "span",
+                    {
+                      class: "cbready" + (k.ready[id] ? " on" : ""),
+                      style: "--pc:" + S.players[id].color,
+                      title: k.ready[id] ? "Prêt" : "En attente",
+                    },
+                    (k.ready[id] ? "✓ " : "○ ") + pname(id),
+                  ),
+                ),
               ),
-            ),
-          ),
-          mine
+          dmgStep && iAtt
             ? h(
                 "button",
                 {
                   id: "cbok",
-                  class: rdy ? "on" : "primary",
-                  title: rdy
-                    ? "Clique pour reprendre la main"
-                    : "Passe à l'étape suivante quand tout le monde est prêt",
-                  onclick: () => act({ type: "combat", op: "ready", v: !rdy }),
+                  class: "primary",
+                  title: pend
+                    ? "Retire les PV des joueurs (et ajoute les blessures de commandant), puis termine le combat. Initiative, piétinement, lien de vie… restent à gérer à la main."
+                    : "Termine le combat",
+                  onclick: () => act({ type: "combat", op: "finish" }),
                 },
-                rdy ? "Prêt ✓" : okLabel,
+                okLabel,
               )
-            : null,
-          iAtt && !k.dealt
+            : mine && !dmgStep
+              ? h(
+                  "button",
+                  {
+                    id: "cbok",
+                    class: rdy ? "on" : "primary",
+                    title: rdy
+                      ? "Clique pour reprendre la main"
+                      : "Passe à l'étape suivante quand tout le monde est prêt",
+                    onclick: () =>
+                      act({ type: "combat", op: "ready", v: !rdy }),
+                  },
+                  rdy ? "Prêt ✓" : okLabel,
+                )
+              : null,
+          iAtt && !k.dealt && !dmgStep
             ? h(
                 "button",
                 {

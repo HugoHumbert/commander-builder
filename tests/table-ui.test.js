@@ -556,6 +556,118 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     assert.equal(el(j).querySelector(".ptb").textContent, "2/2");
   });
 
+  test("glisser une carte sur sa bibliothèque la remet dessus ; avec Maj, on choisit", async () => {
+    const { t, put, el } = await rules();
+    const me = t.run("myId"),
+      w = t.window,
+      Ev = w.PointerEvent || w.MouseEvent;
+    t.run(
+      `document.elementFromPoint = () => document.querySelector('.board.me .pile.library')`,
+    );
+    const dragTo = (cid, shift) => {
+      el(cid).dispatchEvent(
+        new Ev("pointerdown", {
+          bubbles: true,
+          button: 0,
+          clientX: 5,
+          clientY: 5,
+        }),
+      );
+      w.document.dispatchEvent(
+        new Ev("pointermove", { bubbles: true, clientX: 60, clientY: 60 }),
+      );
+      w.document.dispatchEvent(
+        new Ev("pointerup", {
+          bubbles: true,
+          clientX: 60,
+          clientY: 60,
+          shiftKey: !!shift,
+        }),
+      );
+    };
+    const a = await put(JUDITH, 20);
+    dragTo(a);
+    await new Promise((r) => setTimeout(r, 15));
+    await t.painted();
+    assert.equal(t.run("me().zones.library[0]"), a, "sur le dessus, sans menu");
+    assert.notEqual(t.$("#menu").style.display, "block");
+    const b = await put("Bonesplitter", 60);
+    dragTo(b, true);
+    await t.painted();
+    assert.ok(t.menu().includes("Dessous"), "Maj : le menu s'ouvre");
+    t.clickMenu("Dessous");
+    await new Promise((r) => setTimeout(r, 15));
+    const lib = t.run("me().zones.library");
+    assert.equal(lib[lib.length - 1], b);
+    assert.equal(t.run(`S.cards["${b}"].ctrl`), me);
+  });
+
+  test("glisser une carte de la main sur son champ de bataille la range : terrains en bas, le reste en haut ; Maj : à l'endroit exact", async () => {
+    const { t } = await seated();
+    const me = t.run("myId"),
+      w = t.window,
+      Ev = w.PointerEvent || w.MouseEvent;
+    t.run(
+      `document.elementFromPoint = () => document.querySelector('.board.me .bf')`,
+    );
+    const inHand = (name) =>
+      t.run(
+        `me().zones.library.concat(me().zones.hand).map((id) => S.cards[id]).find((c) => c.name === ${JSON.stringify(name)}).id`,
+      );
+    const drop = async (cid, x, y, shift) => {
+      await t.act({ type: "move", cid, to: { pid: me, zone: "hand" } });
+      t.$(".board.me .bf").getBoundingClientRect = () => ({
+        left: 0,
+        top: 0,
+        right: 1000,
+        bottom: 500,
+        width: 1000,
+        height: 500,
+      });
+      t.$(`#handbar .card[data-cid="${cid}"]`).dispatchEvent(
+        new Ev("pointerdown", {
+          bubbles: true,
+          button: 0,
+          clientX: 5,
+          clientY: 5,
+        }),
+      );
+      w.document.dispatchEvent(
+        new Ev("pointermove", { bubbles: true, clientX: x, clientY: y }),
+      );
+      w.document.dispatchEvent(
+        new Ev("pointerup", {
+          bubbles: true,
+          clientX: x,
+          clientY: y,
+          shiftKey: !!shift,
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 15));
+      return t.run(`S.cards["${cid}"]`);
+    };
+    // lâchés tout en haut ou tout en bas : rangés quand même
+    const land = await drop(inHand("Mountain"), 500, 20);
+    assert.equal(land.zone, "battlefield");
+    assert.ok(land.y >= 42, "terrain en bas : y = " + land.y);
+    const spell = await drop(inHand("Sol Ring"), 500, 480);
+    assert.ok(spell.y < 42, "le reste en haut : y = " + spell.y);
+    // Maj : à l'endroit exact
+    const free = await drop(inHand("Lightning Bolt"), 300, 250, true);
+    assert.ok(free.y > 20 && free.y < 60 && free.x > 20, JSON.stringify(free));
+  });
+
+  test("carte double face « sort // terrain » : rangée en haut par son recto, en bas par son verso", async () => {
+    const { t } = await seated();
+    t.run(
+      `window.mdfc = { tl: "Instant // Land", name: "Valakut Awakening // Valakut Stoneforge" }`,
+    );
+    assert.equal(t.run("isLand(mdfc, 0)"), false);
+    assert.equal(t.run("isLand(mdfc, 1)"), true);
+    assert.ok(t.run("freeSpot(mdfc, null, 0).y") < 42);
+    assert.ok(t.run("freeSpot(mdfc, null, 1).y") >= 42);
+  });
+
   test("glisser un équipement sur une créature l'équipe", async () => {
     const { t, put, el } = await rules();
     const j = await put(JUDITH, 20),
@@ -2286,8 +2398,14 @@ describe("combat", () => {
       host.$("#combatbar").textContent,
       /Aucune blessure aux joueurs/,
     );
+    // un seul bouton, chez l'attaquant ; le défenseur attend
+    assert.equal(host.$("#cbok").textContent, "Terminer le combat");
+    assert.equal(host.$("#cbnodmg"), null, "rien à infliger");
+    assert.equal(host.$("#cbcancel"), null);
+    await guest.painted();
+    assert.equal(guest.$("#cbok"), null);
+    assert.match(guest.$("#combatbar").textContent, /Alice termine le combat/);
     host.$("#cbok").click();
-    guest.$("#cbok").click();
     await waitFor(() => host.run("S.combat") === null, {
       msg: "fin du combat",
     });
@@ -2608,6 +2726,57 @@ describe("dos des cartes personnalisé", () => {
       t.run("store('cmdtable-decks')").Rakdos.back,
       "https://ex.test/dos.png",
     );
+  });
+});
+
+describe("plateaux en grille", () => {
+  const seat = (t, id) =>
+    t.act({
+      type: "join",
+      player: { id, name: id.toUpperCase() },
+      cards: [
+        { id: id + "-l", name: "Forest", tl: "Basic Land — Forest" },
+        { id: id + "-c", name: "Ours", tl: "Creature — Bear", pt: "2/2" },
+      ],
+      order: [id + "-l", id + "-c"],
+    });
+  test("3 joueurs et plus : un plateau de même taille par joueur ; terrains en encart", async () => {
+    const { t } = await seated();
+    const grid = () => t.document.body.classList.contains("grid"),
+      cols = () => t.$("#table").style.getPropertyValue("--gcols"),
+      rows = () => t.$("#table").style.getPropertyValue("--grows");
+    await seat(t, "p2");
+    assert.ok(!grid(), "2 joueurs : disposition habituelle");
+    await seat(t, "p3");
+    assert.ok(grid());
+    assert.equal(cols(), "3");
+    assert.equal(rows(), "1");
+    await seat(t, "p4");
+    assert.equal(cols(), "2", "4 joueurs : 2 × 2");
+    assert.equal(rows(), "2");
+    await seat(t, "p5");
+    await seat(t, "p6");
+    assert.equal(cols(), "3", "6 joueurs : 3 × 2");
+    assert.equal(rows(), "2");
+    // terrains de l'adversaire dans l'encart, ses autres permanents en dehors
+    for (const id of ["p2-l", "p2-c"])
+      await t.act({
+        type: "move",
+        cid: id,
+        to: { pid: "p2", zone: "battlefield" },
+      });
+    const bf = t.$('.bf[data-bf="p2"]');
+    assert.ok(bf.querySelector('.lands .card[data-cid="p2-l"]'));
+    assert.ok(bf.querySelector('.card[data-cid="p2-c"]'));
+    assert.equal(bf.querySelector('.lands .card[data-cid="p2-c"]'), null);
+    assert.equal(bf.querySelector(".lands").title, "1 terrain");
+    // un terrain devenu créature sort de l'encart
+    await t.act({ type: "animate", cids: ["p2-l"], cr: true, p: 3, t: 3 });
+    assert.equal(t.$('.bf[data-bf="p2"] .lands'), null);
+    // disposition empilée : pas de grille ni d'encart
+    t.$("#blayout").click();
+    await t.painted();
+    assert.ok(!grid());
   });
 });
 
