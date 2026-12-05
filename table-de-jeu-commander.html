@@ -236,50 +236,17 @@
         grid-column: 1 / -1;
       }
       /* 3 joueurs et plus : un plateau de même taille par joueur (3 colonnes, puis 2 rangées) */
-      body.side.grid #table {
+      body.side.eqgrid #table {
         grid-template-columns: repeat(var(--gcols, 2), minmax(0, 1fr));
         grid-template-rows: repeat(var(--grows, 2), minmax(0, 1fr)) auto;
       }
-      body.side.grid #opps,
-      body.side.grid #mine {
+      body.side.eqgrid #opps,
+      body.side.eqgrid #mine {
         display: contents;
       }
-      /* encart des terrains : en bas à gauche du champ de bataille, réduit, grossit au survol */
-      .bf .lands {
-        --ls: 0.55;
-        --cw: calc(min(8cqw, 30cqh) * var(--bz, 1) * var(--ls));
-        position: absolute;
-        left: 4px;
-        bottom: 4px;
-        z-index: 3;
-        max-width: calc(100% - 8px);
-        display: flex;
-        flex-wrap: wrap-reverse;
-        align-items: flex-end;
-        gap: 3px;
-        padding: 4px;
-        border: 1px dashed #c9a45c55;
-        border-radius: 8px;
-        background: #0007;
-        transition: background 0.15s;
-      }
-      .bf .lands:hover {
-        --ls: 1.5;
-        z-index: 7;
-        background: #000c;
-        box-shadow: 0 6px 20px #000c;
-      }
-      .bf .lands .card {
-        position: relative;
-        left: auto;
-        top: auto;
-        flex: none;
-        transition:
-          width 0.15s,
-          rotate 0.16s;
-      }
-      .bf .lands .card.tapped {
-        margin: 0 calc(var(--cw) * 0.2);
+      /* en grille : terrains plus petits que le reste, à leur place (pas d'effet de survol) */
+      .bf .card.sland {
+        --cw: calc(min(8cqw, 30cqh) * var(--bz, 1) * 0.6);
       }
 
       /* Plateau d'un joueur */
@@ -6701,8 +6668,8 @@
         paintImg(e, ref);
         return e;
       }
-      // terrain rangé dans l'encart : pas une créature, pas face cachée, sans pièce attachée
-      function insetLand(c, hosts) {
+      // terrain réduit en grille : pas une créature, pas face cachée, sans pièce attachée
+      function smallLand(c, hosts) {
         return (
           !c.faceDown &&
           !c.att &&
@@ -7040,16 +7007,15 @@
             gl[c.grp] = id;
           }
         });
-        // plateaux en grille (3 joueurs et plus) : les terrains se rangent dans un encart
-        // réduit, qui grossit au survol
-        const inset = gridOn() ? h("div", { class: "lands" }) : null,
+        // plateaux en grille (3 joueurs et plus) : les terrains restent à leur place, en
+        // plus petit que le reste (classe .sland)
+        const small = gridOn(),
           hosts = {};
-        if (inset)
+        if (small)
           z.battlefield.forEach((id) => {
             const c = S.cards[id];
             if (c && c.att) hosts[c.att] = true;
           });
-        let nl = 0;
         z.battlefield.forEach((id) => {
           const c = S.cards[id];
           if (!c || (c.grp && gl[c.grp] !== id)) return;
@@ -7058,15 +7024,9 @@
             peek: c.ctrl === myId,
             n: c.grp ? gn[c.grp] : 0,
           });
-          if (inset && insetLand(c, hosts)) {
-            inset.append(e);
-            nl += c.grp ? gn[c.grp] : 1;
-          } else bf.append(e);
+          if (small && smallLand(c, hosts)) e.classList.add("sland");
+          bf.append(e);
         });
-        if (inset && nl) {
-          inset.setAttribute("title", nl + (nl > 1 ? " terrains" : " terrain"));
-          bf.append(inset);
-        }
         return h(
           "section",
           {
@@ -7210,7 +7170,7 @@
         const grid = gridOn(),
           nb = S.order.length + (me() ? 0 : 1),
           gc = nb <= 3 ? nb : Math.ceil(nb / 2);
-        document.body.classList.toggle("grid", grid);
+        document.body.classList.toggle("eqgrid", grid);
         $("#table").style.setProperty("--gcols", gc);
         $("#table").style.setProperty("--grows", Math.ceil(nb / gc));
         const before = snapshot(),

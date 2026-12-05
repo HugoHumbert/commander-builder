@@ -2740,9 +2740,20 @@ describe("plateaux en grille", () => {
       ],
       order: [id + "-l", id + "-c"],
     });
-  test("3 joueurs et plus : un plateau de même taille par joueur ; terrains en encart", async () => {
+  test("régression : en grille, la page garde toute la largeur (pas de règle .grid des grilles de cartes sur body)", async () => {
     const { t } = await seated();
-    const grid = () => t.document.body.classList.contains("grid"),
+    await seat(t, "p2");
+    await seat(t, "p3");
+    await t.painted();
+    assert.ok(t.document.body.classList.contains("eqgrid"));
+    const body = t.window.getComputedStyle(t.document.body);
+    assert.notEqual(body.display, "flex");
+    assert.notEqual(body.flexWrap, "wrap");
+  });
+
+  test("3 joueurs et plus : un plateau de même taille par joueur ; terrains réduits", async () => {
+    const { t } = await seated();
+    const grid = () => t.document.body.classList.contains("eqgrid"),
       cols = () => t.$("#table").style.getPropertyValue("--gcols"),
       rows = () => t.$("#table").style.getPropertyValue("--grows");
     await seat(t, "p2");
@@ -2758,25 +2769,28 @@ describe("plateaux en grille", () => {
     await seat(t, "p6");
     assert.equal(cols(), "3", "6 joueurs : 3 × 2");
     assert.equal(rows(), "2");
-    // terrains de l'adversaire dans l'encart, ses autres permanents en dehors
+    // terrains de l'adversaire réduits, à leur place sur le champ de bataille ; le reste normal
     for (const id of ["p2-l", "p2-c"])
       await t.act({
         type: "move",
         cid: id,
         to: { pid: "p2", zone: "battlefield" },
       });
-    const bf = t.$('.bf[data-bf="p2"]');
-    assert.ok(bf.querySelector('.lands .card[data-cid="p2-l"]'));
-    assert.ok(bf.querySelector('.card[data-cid="p2-c"]'));
-    assert.equal(bf.querySelector('.lands .card[data-cid="p2-c"]'), null);
-    assert.equal(bf.querySelector(".lands").title, "1 terrain");
-    // un terrain devenu créature sort de l'encart
+    const card = (id) => t.$(`.bf[data-bf="p2"] > .card[data-cid="${id}"]`);
+    assert.ok(card("p2-l").classList.contains("sland"));
+    assert.ok(!card("p2-c").classList.contains("sland"));
+    // engagé : toujours réduit, au même endroit (pas d'encart qui se réorganise)
+    await t.act({ type: "tap", cids: ["p2-l"] });
+    assert.ok(card("p2-l").classList.contains("sland"));
+    // un terrain devenu créature reprend sa taille normale
     await t.act({ type: "animate", cids: ["p2-l"], cr: true, p: 3, t: 3 });
-    assert.equal(t.$('.bf[data-bf="p2"] .lands'), null);
-    // disposition empilée : pas de grille ni d'encart
+    assert.ok(!card("p2-l").classList.contains("sland"));
+    // disposition empilée : pas de grille, terrains en taille normale
+    await t.act({ type: "animate", cids: ["p2-l"], reset: true });
     t.$("#blayout").click();
     await t.painted();
     assert.ok(!grid());
+    assert.ok(!card("p2-l").classList.contains("sland"));
   });
 });
 
