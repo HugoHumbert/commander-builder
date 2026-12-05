@@ -7824,11 +7824,18 @@
       // au repos (offsetLeft ignore les transformations), sinon la carte qui monte échappe
       // à la souris, redescend, et ainsi de suite.
       let handLift = null;
-      function handPick(x, y) {
+      // Au-dessus de la barre, seule la carte déjà soulevée garde le survol (la souris est
+      // encore sur elle) : le bas du plateau, juste au-dessus, reste au plateau.
+      function handPick(x, y, t) {
         const hb = $("#handbar");
         if (!hb || $("#app").hidden || (drag && drag.moved)) return null;
         const r = hb.getBoundingClientRect();
-        if (x < r.left || x > r.right || y > r.bottom || y < r.top - 70)
+        if (x < r.left || x > r.right || y > r.bottom || y < r.top - 50)
+          return null;
+        if (
+          y < r.top &&
+          !(handLift && t && t.closest && t.closest("#handbar .card.lift"))
+        )
           return null;
         const lx = x - r.left - hb.clientLeft;
         let pick = null;
@@ -7841,7 +7848,7 @@
       function handHover(x, y, t) {
         // au-dessus des barres de mulligan / de combat : pas de carte soulevée
         const bar = t && t.closest && t.closest("#mullbar,#combatbar");
-        const el = bar ? null : handPick(x, y),
+        const el = bar ? null : handPick(x, y, t),
           id = el ? el.dataset.cid : null;
         // même carte soulevée : rien à faire, sauf si son aperçu a été fermé entre-temps
         if (id === handLift && (!el || hover === el)) return;

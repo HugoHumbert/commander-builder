@@ -1010,11 +1010,41 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     // zone de chevauchement : la carte de dessus (la suivante) l'emporte
     t.run("handHover(175, 600)");
     assert.deepEqual(lifted(), [cards[1].dataset.cid]);
-    // au-dessus de la main (carte soulevée) : toujours la même carte
-    t.run("handHover(180, 450)");
+    // au-dessus de la main, sur la carte soulevée : toujours la même carte
+    t.run(
+      `handHover(180, 460, document.querySelector('#handbar .card[data-cid="${cards[1].dataset.cid}"]'))`,
+    );
     assert.deepEqual(lifted(), [cards[1].dataset.cid]);
     // hors de la main : plus rien
     t.run("handHover(1200, 600)");
+    assert.deepEqual(lifted(), []);
+  });
+
+  test("régression : le bas du plateau, juste au-dessus de la main, ne soulève pas les cartes de la main", async () => {
+    const { t } = await rules();
+    const hb = t.$("#handbar"),
+      cards = t.$$("#handbar .card[data-cid]");
+    hb.getBoundingClientRect = () => ({
+      left: 0,
+      right: 1000,
+      top: 500,
+      bottom: 640,
+      width: 1000,
+      height: 140,
+    });
+    cards.forEach((el, i) => {
+      Object.defineProperty(el, "offsetLeft", { value: 100 + i * 60 });
+      Object.defineProperty(el, "offsetWidth", { value: 100 });
+    });
+    const lifted = () => t.$$("#handbar .card.lift").map((e) => e.dataset.cid);
+    const bf = "document.querySelector('.board.me .bf')";
+    // la souris arrive du plateau, 40 px au-dessus de la main : rien ne se soulève
+    t.run(`handHover(130, 460, ${bf})`);
+    assert.deepEqual(lifted(), []);
+    // carte soulevée, puis la souris remonte sur le plateau : la carte redescend
+    t.run("handHover(130, 600, document.querySelector('#handbar'))");
+    assert.deepEqual(lifted(), [cards[0].dataset.cid]);
+    t.run(`handHover(130, 470, ${bf})`);
     assert.deepEqual(lifted(), []);
   });
 
