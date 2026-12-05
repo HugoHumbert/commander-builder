@@ -2751,6 +2751,36 @@ describe("plateaux en grille", () => {
     assert.notEqual(body.flexWrap, "wrap");
   });
 
+  test("les plateaux suivent l'ordre des tours dans le sens horaire, à partir de moi en bas à gauche", async () => {
+    const { t } = await seated();
+    const me = t.run("myId");
+    for (const id of ["p2", "p3", "p4"]) await seat(t, id);
+    await t.painted();
+    const cell = (id) => {
+      const e = t.$(`.board[data-board="${id}"]`);
+      return e.style.gridRow + "/" + e.style.gridColumn;
+    };
+    // ordre des tours : moi, p2, p3, p4 → bas gauche, haut gauche, haut droite, bas droite
+    assert.equal(cell(me), "2/1");
+    assert.equal(cell("p2"), "1/1");
+    assert.equal(cell("p3"), "1/2");
+    assert.equal(cell("p4"), "2/2");
+    // je ne joue pas en premier : la rotation part toujours de moi
+    t.run(`S.order = ["p3", "p4", myId, "p2"]; paint()`);
+    assert.equal(cell(me), "2/1");
+    assert.equal(cell("p2"), "1/1");
+    assert.equal(cell("p3"), "1/2");
+    assert.equal(cell("p4"), "2/2");
+    // hors grille (disposition empilée) : adversaires dans l'ordre des tours après moi
+    t.$("#blayout").click();
+    await t.painted();
+    assert.deepEqual(
+      t.$$("#opps > .board").map((e) => e.dataset.board),
+      ["p2", "p3", "p4"],
+    );
+    assert.equal(t.$(`.board[data-board="p2"]`).style.gridRow, "");
+  });
+
   test("3 joueurs et plus : un plateau de même taille par joueur ; terrains réduits", async () => {
     const { t } = await seated();
     const grid = () => t.document.body.classList.contains("eqgrid"),
@@ -2791,6 +2821,27 @@ describe("plateaux en grille", () => {
     await t.painted();
     assert.ok(!grid());
     assert.ok(!card("p2-l").classList.contains("sland"));
+  });
+});
+
+describe("terrain du tour", () => {
+  test("l'en-tête du joueur actif indique s'il a déjà joué un terrain depuis sa main", async () => {
+    const { t } = await seated();
+    const me = t.run("myId"),
+      tag = () => t.$(".board.me .tag.land");
+    assert.match(tag().textContent, /terrain à jouer/);
+    assert.ok(!tag().classList.contains("done"));
+    const m = t.run(
+      `me().zones.library.concat(me().zones.hand).map((id) => S.cards[id]).find((c) => c.name === "Mountain").id`,
+    );
+    await t.act({ type: "move", cid: m, to: { pid: me, zone: "hand" } });
+    t.run(`playCard(S.cards["${m}"])`);
+    await t.painted();
+    assert.match(tag().textContent, /terrain joué/);
+    assert.ok(tag().classList.contains("done"));
+    // tour suivant (seul à table : le tour revient au même joueur) : remis à zéro
+    await t.act({ type: "turn" });
+    assert.match(tag().textContent, /terrain à jouer/);
   });
 });
 

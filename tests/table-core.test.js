@@ -839,6 +839,44 @@ describe("cartes double face", () => {
   });
 });
 
+describe("terrain joué ce tour (CR 305.2)", () => {
+  test("compté depuis la main seulement, remis à zéro au tour suivant et à la nouvelle partie", () => {
+    const s = table(2);
+    const play = (id, extra) =>
+      act(s, "p1", {
+        type: "move",
+        cid: id,
+        to: { pid: "p1", zone: "battlefield" },
+        ...extra,
+      });
+    const hand = s.players.p1.zones.hand;
+    const lands = hand.filter((id) => /Land/.test(s.cards[id].tl));
+    const spell = hand.find((id) => !/Land/.test(s.cards[id].tl));
+    assert.ok(lands.length >= 2);
+    assert.equal(Core.landsPlayed(s, "p1"), 0);
+    play(spell);
+    assert.equal(Core.landsPlayed(s, "p1"), 0, "pas un terrain");
+    play(lands[0], { faceDown: true });
+    assert.equal(Core.landsPlayed(s, "p1"), 0, "face cachée : pas compté");
+    play(lands[1]);
+    assert.equal(Core.landsPlayed(s, "p1"), 1);
+    // un terrain venu de la bibliothèque (effet) ne compte pas
+    const libLand = s.players.p1.zones.library.find((id) =>
+      /Land/.test(s.cards[id].tl),
+    );
+    if (libLand) {
+      play(libLand);
+      assert.equal(Core.landsPlayed(s, "p1"), 1);
+    }
+    assert.equal(Core.landsPlayed(s, "p2"), 0);
+    act(s, "p1", { type: "turn" });
+    assert.equal(Core.landsPlayed(s, "p1"), 0, "nouveau tour");
+    act(s, "p1", { type: "newGame", first: "p1" });
+    assert.equal(s.turnNo, 1);
+    assert.equal(Core.landsPlayed(s, "p1"), 0, "nouvelle partie");
+  });
+});
+
 describe("presser un joueur", () => {
   test("le journal note qui presse qui, avec le petit mot choisi", () => {
     const s = table(2);

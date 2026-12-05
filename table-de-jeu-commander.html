@@ -1659,6 +1659,15 @@
         padding: 0 6px;
         font-size: 11px;
       }
+      .tag.land {
+        color: var(--mute);
+        border-style: dashed;
+      }
+      .tag.land.done {
+        color: var(--ok);
+        border-color: var(--ok);
+        border-style: solid;
+      }
       .tag.mull,
       .tag.first {
         color: var(--gold);
@@ -3635,11 +3644,18 @@
           p.empty = false;
           p.mull = 0;
           p.kept = false;
+          p.lands = null;
           draw(s, p, 7);
         }
         // Mulligan de Londres (CR 103.5) : en gardant, on met au-dessous autant de cartes que
         // de mulligans pris ; le premier est gratuit (CR 103.5c, conseillé aussi en duel Commander).
         const mullBottom = (p) => Math.max(0, (p.mull || 0) - 1);
+        // terrains joués depuis la main par ce joueur pendant le tour en cours
+        function landsPlayed(s, pid) {
+          const p = s.players[pid],
+            l = p && p.lands;
+          return l && l.t === (s.turnNo || 0) ? l.n : 0;
+        }
         /* Premier joueur tiré au sort (CR 103.1) dès que tous les joueurs encore en lice ont
            gardé leur main, à au moins deux. Le hasard vient de l'action (a.first, choisi par
            le client), le cœur reste déterministe. s.first vaut null tant que le tirage est à
@@ -3723,6 +3739,20 @@
               c.side = o && o.side && c.img2 ? 1 : 0;
               if (c.side) r.name = cardName(c);
               if (c.cmd && r.from === "command") c.casts = (c.casts || 0) + 1;
+              // terrain joué depuis la main : compté pour ce tour (CR 305.2)
+              if (
+                r.from === "hand" &&
+                !c.faceDown &&
+                /\bLand\b/.test(faceTl(c)) &&
+                s.players[c.ctrl]
+              ) {
+                const p = s.players[c.ctrl],
+                  t = s.turnNo || 0;
+                p.lands = {
+                  t: t,
+                  n: (p.lands && p.lands.t === t ? p.lands.n : 0) + 1,
+                };
+              }
             }
           }
           r.c = c;
@@ -5014,6 +5044,7 @@
           CMD_LETHAL: CMD_LETHAL,
           START_LIFE: START_LIFE,
           mullBottom: mullBottom,
+          landsPlayed: landsPlayed,
           HURRY: HURRY,
           lethal: lethal,
           ptOf: ptOf,
@@ -6678,6 +6709,43 @@
           !Core.isCreature(c)
         );
       }
+      // Ordre des tours en partant de moi (spectateur : du premier joueur)
+      function turnSeq() {
+        const o = S.order,
+          i = o.indexOf(myId);
+        return i < 0 ? o.slice() : o.slice(i).concat(o.slice(0, i));
+      }
+      /* Grille : les plateaux tournent dans le sens horaire selon l'ordre des tours. Mon
+         plateau (ou celui du spectateur) en bas à gauche, le joueur suivant en haut à gauche,
+         puis la rangée du haut de gauche à droite et celle du bas de droite à gauche. Sur une
+         seule rangée : de gauche à droite à partir de moi. */
+      function gridCells(n, cols) {
+        if (n <= cols) return Array.from({ length: n }, (_, i) => [1, i + 1]);
+        const cyc = [[2, 1]];
+        for (let c = 1; c <= cols; c++) cyc.push([1, c]);
+        for (let c = cols; c >= 2; c--) cyc.push([2, c]);
+        return cyc.slice(0, n);
+      }
+      function placeBoards(grid, cols, seq) {
+        const els = $$("#opps > .board, #mine > .board");
+        els.forEach((e) => {
+          e.style.gridRow = "";
+          e.style.gridColumn = "";
+        });
+        if (!grid) return;
+        // le spectateur occupe la place « moi »
+        const ids = me() ? seq : [null].concat(seq),
+          cells = gridCells(ids.length, cols);
+        ids.forEach((id, i) => {
+          const e =
+            id === myId || id === null
+              ? $("#mine > .board")
+              : $('#opps > .board[data-board="' + id + '"]');
+          if (!e || !cells[i]) return;
+          e.style.gridRow = String(cells[i][0]);
+          e.style.gridColumn = String(cells[i][1]);
+        });
+      }
       // grille à tailles égales : disposition côte à côte et au moins 3 joueurs
       const gridOn = () => side && S.order.length >= 3;
       function cardEl(c, o) {
@@ -6860,6 +6928,25 @@
                 title: "Ce joueur choisit sa main de départ",
               },
               "choisit sa main" + (p.mull ? " · mulligan ×" + p.mull : ""),
+            ),
+          );
+        // terrain du tour : affiché pour le joueur actif, et pour un autre s'il en a joué un
+        const nl = Core.landsPlayed(S, p.id);
+        if (S.turn === p.id || nl)
+          stTags.push(
+            h(
+              "span",
+              {
+                class: "tag land" + (nl ? " done" : ""),
+                title: nl
+                  ? nl +
+                    (nl > 1 ? " terrains joués" : " terrain joué") +
+                    " depuis la main ce tour-ci"
+                  : "Pas encore de terrain joué depuis la main ce tour-ci",
+              },
+              nl
+                ? "⛰ " + (nl > 1 ? nl + " terrains joués" : "terrain joué")
+                : "⛰ terrain à jouer",
             ),
           );
         if (S.first && S.first.pid === p.id && S.turnNo === 1)
@@ -7177,7 +7264,9 @@
           m = me();
         const opps = $("#opps");
         opps.replaceChildren();
-        S.order
+        // adversaires dans l'ordre des tours, à partir du joueur qui joue après moi
+        const seq = turnSeq();
+        seq
           .filter((id) => id !== myId)
           .forEach((id) => opps.append(boardEl(S.players[id], false)));
         if (!opps.children.length)
@@ -7199,6 +7288,7 @@
                 "Tu es spectateur. Clique sur « Charger un deck » pour t'installer à la table.",
               ),
         );
+        placeBoards(grid, gc, seq);
         const hb = $("#handbar");
         hb.replaceChildren();
         hb.dataset.pile = myId + ":hand";
