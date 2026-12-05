@@ -2824,6 +2824,29 @@ describe("plateaux en grille", () => {
   });
 });
 
+describe("forfait", () => {
+  test("l'hôte peut déclarer forfait depuis « Finir la partie » : la partie continue sans lui", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    const hid = host.run("myId"),
+      gid = guest.run("myId");
+    await host.act({ type: "turn", pid: hid });
+    host.$("#bend").click();
+    assert.ok(host.$("#endforfeit"), "bouton de forfait");
+    host.$("#endforfeit").click();
+    await waitFor(() => guest.run(`S.players["${hid}"].out`) === true, {
+      msg: "hôte éliminé chez l'invité",
+    });
+    assert.equal(host.run("S.over"), null, "la partie n'est pas finie");
+    assert.equal(guest.run("S.turn"), gid, "le tour passe à l'invité");
+    // déjà éliminé : plus de bouton de forfait
+    host.$("#bend").click();
+    assert.equal(host.$("#endforfeit"), null);
+  });
+});
+
 describe("terrain du tour", () => {
   test("l'en-tête du joueur actif indique s'il a déjà joué un terrain depuis sa main", async () => {
     const { t } = await seated();

@@ -11646,6 +11646,25 @@
                 "Terminer la partie",
               ),
             ),
+            // forfait : seulement moi, la partie continue pour les autres (hôte compris)
+            me() && !me().out
+              ? h(
+                  "div",
+                  { class: "rowf" },
+                  h("small", {}, "Ou abandonner seul, la partie continue :"),
+                  h(
+                    "button",
+                    {
+                      id: "endforfeit",
+                      onclick: () => {
+                        closeModal();
+                        act({ type: "concede", pid: myId, v: true });
+                      },
+                    },
+                    "Déclarer forfait",
+                  ),
+                )
+              : null,
           ],
           { small: true },
         );
