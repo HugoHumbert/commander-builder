@@ -1511,6 +1511,57 @@ describe("menus du clic droit", () => {
       assert.ok(m.includes(label), "menu : " + label);
   });
 
+  test("régression : main pleine, défausser toute sa main depuis le menu d'une carte de la main", async () => {
+    const { t } = await seated();
+    await t.act({ type: "draw", pid: t.run("myId"), n: 15 });
+    const hand = myZone(t, "hand"),
+      gy = myZone(t, "graveyard").length;
+    assert.ok(hand.length >= 15);
+    t.rightClick(t.$(`#handbar .card[data-cid="${hand[5]}"]`));
+    const m = t.menu();
+    assert.ok(m.includes("Défausser toute ma main"), "menu : " + m);
+    assert.ok(m.includes("Défausser une carte au hasard"));
+    assert.ok(m.includes("Révéler ma main à la table"));
+    t.clickMenu("Défausser toute ma main");
+    await t.painted();
+    assert.equal(myZone(t, "hand").length, 0);
+    assert.equal(myZone(t, "graveyard").length, gy + hand.length);
+  });
+
+  test("dessus de la bibliothèque : regarder la carte du dessus, révéler les X cartes du dessus", async () => {
+    const { t } = await seated();
+    const lib = myZone(t, "library");
+    t.rightClick(t.$(".board.me .pile.library .card"));
+    t.clickMenu("Regarder la carte du dessus");
+    await t.painted();
+    assert.deepEqual(
+      t.$$("#vgrid .cell .card").map((e) => e.dataset.cid),
+      [lib[0]],
+    );
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /regarde la carte du dessus de sa bibliothèque\./,
+    );
+    t.run("closeModal()");
+    t.rightClick(t.$(".board.me .pile.library .card"));
+    t.clickMenu("Révéler les X cartes du dessus…");
+    t.$("#ask input").value = "3";
+    t.$("#askok").click();
+    await new Promise((r) => setTimeout(r, 15));
+    await t.painted();
+    assert.equal(t.$("#reveal").style.display, "grid");
+    assert.equal(t.$$("#reveal .cell").length, 3);
+    assert.match(
+      t.$("#reveal h2").textContent,
+      /^Tu révèles les 3 cartes du dessus de ta bibliothèque$/,
+    );
+    assert.deepEqual(myZone(t, "library").slice(0, 3), lib.slice(0, 3));
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /révèle les 3 cartes du dessus de sa bibliothèque : /,
+    );
+  });
+
   test("tuteur de terrain : seuls les terrains sont proposés, puis la bibliothèque est mélangée", async () => {
     const { t } = await seated();
     const landsInLib = myZone(t, "library").filter(
@@ -2125,7 +2176,8 @@ describe("combat", () => {
     await waitFor(() => host.run("!!S.first"), { msg: "tirage au sort" });
     const rat = await ratOnField(host),
       grat = await ratOnField(guest);
-    await host.painted();
+    // (la fiche de test des rats n'a pas de force : on la fixe à 2/2)
+    await host.act({ type: "fixpt", cids: [rat], p: 2, t: 2 });
     // un seul adversaire : l'attaque démarre sans fenêtre de choix
     host.$("#battack").click();
     await waitFor(() => guest.$("#combatbar"), {
@@ -2160,9 +2212,27 @@ describe("combat", () => {
       true,
       "attaquant engagé",
     );
-    // un seul attaquant : un clic sur sa créature la fait bloquer
+    // ce que Bob perd s'il ne bloque pas : dans sa barre, et à côté de ses PV chez tous
     await guest.painted();
+    assert.match(
+      guest.$("#combatbar .cbthreat").textContent,
+      /^Sans blocage : −2 PV \(40 → 38\)$/,
+    );
+    await host.painted();
+    assert.equal(host.$("#opps .lthreat").textContent, "−2");
+    assert.equal(
+      host.$(".board.me .lthreat"),
+      null,
+      "Alice n'est pas attaquée",
+    );
+    assert.equal(host.$("#combatbar .cbthreat"), null);
+    // un seul attaquant : un clic sur sa créature la fait bloquer
     press(guest, guest.$(`.bf .card[data-cid="${grat}"]`));
+    await waitFor(() =>
+      /avec tes blocages : −0/.test(
+        (guest.$("#combatbar .cbthreat") || {}).textContent,
+      ),
+    );
     await waitFor(() => host.$(`.bf .card[data-cid="${grat}"] .cbtag.blk`), {
       msg: "pastille de blocage",
     });
@@ -2530,6 +2600,43 @@ describe("révéler", () => {
     });
     assert.match(guest.$("#reveal h2").textContent, /^Alice révèle/);
     assert.equal(guest.$("#reveal .cell small").textContent, "Dame Papillon");
+  });
+});
+
+describe("lancers de dé", () => {
+  test("tout le monde voit le résultat d'un dé et d'un pile ou face, lanceur compris", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    host.$("#bdice").click();
+    host.clickMenu("Dé 20");
+    const v = +host.run("S.log[S.log.length - 1].m").match(/: (\d+)\.$/)[1];
+    for (const [t, who] of [
+      [host, "Tu lances un dé 20"],
+      [guest, "Alice lance un dé 20"],
+    ]) {
+      await waitFor(() => t.$("#rollfx").classList.contains("done"), {
+        msg: "résultat affiché",
+      });
+      assert.match(t.$("#rollfx .dtitle").textContent, new RegExp(who));
+      assert.equal(t.$("#rollfx .rval").textContent, String(v));
+    }
+    guest.$("#bdice").click();
+    guest.clickMenu("Pile ou face");
+    await waitFor(() =>
+      /pile ou face/.test(guest.run("S.log[S.log.length - 1].m")),
+    );
+    const coin = guest
+      .run("S.log[S.log.length - 1].m")
+      .match(/: (pile|face)\.$/)[1];
+    await waitFor(
+      () =>
+        host.$("#rollfx").classList.contains("done") &&
+        /Bob joue|Bob lance/.test(host.$("#rollfx .dtitle").textContent),
+      { msg: "pièce de Bob chez Alice" },
+    );
+    assert.equal(host.$("#rollfx .rval").textContent.toLowerCase(), coin);
   });
 });
 

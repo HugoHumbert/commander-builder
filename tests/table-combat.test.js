@@ -165,3 +165,35 @@ describe("combat", () => {
     assert.equal(s.combat, null);
   });
 });
+
+describe("blessures menaçantes", () => {
+  test("PV perdus sans blocage, avec les blocages choisis, commandant et blessure mortelle", () => {
+    const s = table(3);
+    assert.equal(Core.combatThreat(s, "p2"), null, "pas de combat");
+    cb(s, "p1", { op: "start", defs: ["p2", "p3"] });
+    cb(s, "p1", { op: "att", cids: ["p1-cmd", "p1-a"], to: "p2" });
+    let th = Core.combatThreat(s, "p2");
+    assert.equal(th.all, 7);
+    assert.equal(th.now, 7);
+    assert.deepEqual(th.cmd, { "p1-cmd": 5 });
+    assert.equal(th.lethal, false);
+    assert.equal(Core.combatThreat(s, "p3"), null, "p3 pas attaqué");
+    readyAll(s);
+    cb(s, "p2", { op: "blk", cids: ["p2-c"], on: "p1-cmd" });
+    th = Core.combatThreat(s, "p2");
+    assert.equal(th.all, 7, "sans blocage : toujours 7");
+    assert.equal(th.now, 2, "avec le blocage du commandant");
+    s.players.p2.life = 7;
+    assert.equal(Core.combatThreat(s, "p2").lethal, true);
+    s.players.p2.life = 40;
+    s.players.p2.cmd = { "p1-cmd": 16 };
+    assert.equal(Core.combatThreat(s, "p2").lethal, true, "21 de commandant");
+    readyAll(s);
+    assert.equal(s.combat.step, "damage");
+    assert.equal(
+      Core.combatThreat(s, "p2"),
+      null,
+      "plus affiché aux blessures",
+    );
+  });
+});

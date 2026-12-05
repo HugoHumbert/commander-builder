@@ -1782,6 +1782,64 @@
           scale: 1;
         }
       }
+      #rollfx {
+        position: fixed;
+        left: 50%;
+        top: 30%;
+        translate: -50% 0;
+        z-index: 111;
+        min-width: 260px;
+        padding: 14px 36px 16px;
+        border-radius: 10px;
+        border: 2px solid var(--gold1);
+        background: linear-gradient(#3b2614, #1a0f08);
+        box-shadow:
+          inset 0 0 0 4px #00000066,
+          0 0 40px #ffcf6b55,
+          0 10px 30px #000c;
+        text-align: center;
+        pointer-events: none;
+        display: none;
+      }
+      #rollfx.on {
+        display: block;
+        animation: drawin 0.25s ease-out;
+      }
+      #rollfx .dtitle {
+        color: var(--gold1);
+        font:
+          700 14px Cinzel,
+          serif;
+        letter-spacing: 1px;
+      }
+      #rollfx .rval {
+        margin-top: 4px;
+        color: #fff6dd;
+        font:
+          900 56px Cinzel,
+          serif;
+        line-height: 1.1;
+        text-shadow: 0 2px 3px #000;
+      }
+      #rollfx .rval.coin {
+        font-size: 42px;
+      }
+      #rollfx.done .rval {
+        animation: drawpick 0.5s ease-out;
+      }
+      #rollfx .dres {
+        color: var(--mute);
+        font-size: 13px;
+        min-height: 18px;
+      }
+      #rollfx.crit .rval,
+      #rollfx.crit .dres {
+        color: #ffd75e;
+      }
+      #rollfx.fumble .rval,
+      #rollfx.fumble .dres {
+        color: #ff6b5b;
+      }
       @keyframes drawin {
         from {
           opacity: 0;
@@ -1852,6 +1910,31 @@
         overflow: hidden;
         text-overflow: ellipsis;
         min-width: 0;
+      }
+      #combatbar .cbthreat {
+        color: #ff8a7a;
+        font-weight: 700;
+      }
+      #combatbar .cbthreat.lethal,
+      .lthreat.lethal {
+        color: #fff;
+        background: #b01e2e;
+      }
+      .lthreat {
+        margin-left: 4px;
+        padding: 0 6px;
+        border-radius: 9px;
+        border: 1px solid #ff6b5b;
+        color: #ff8a7a;
+        font-weight: 800;
+        font-size: 12px;
+        line-height: 18px;
+        animation: lthreat 1.2s ease-in-out infinite alternate;
+      }
+      @keyframes lthreat {
+        to {
+          box-shadow: 0 0 8px #ff4b3b99;
+        }
       }
       #combatbar .cbx,
       #combatbar .cbr {
@@ -3059,6 +3142,7 @@
     <div id="banner"></div>
     <div id="drawfx"></div>
     <div id="hurryfx"></div>
+    <div id="rollfx"></div>
     <div id="over"></div>
     <div id="modal"></div>
     <div id="reveal"></div>
@@ -3085,18 +3169,18 @@
         };
         // petits mots pour presser un joueur (action « hurry »)
         const HURRY = [
-          "Prends ton temps, hein. On n'a que ça à faire.",
-          "Pas de souci, je vais juste vieillir un peu en attendant.",
-          "C'est du Commander, pas des échecs par correspondance.",
-          "J'ai eu le temps de construire un deck entier en t'attendant.",
-          "Le soleil se couche. Ton tour, lui, non.",
-          "Respire. Puis joue. Surtout, joue.",
-          "Oh, tu réfléchis ? Pardon, je croyais que tu dormais.",
-          "Mes créatures ont pris leur retraite en t'attendant.",
-          "Je ne dis rien. Mais je n'en pense pas moins.",
-          "Ta main ne va pas se jouer toute seule, tu sais.",
-          "On peut aussi voter pour savoir si tu joues ce soir.",
-          "Si tu cherches la carte parfaite, elle n'est pas dans ta main.",
+          "J'ai commandé une pizza. Elle est arrivée. Je l'ai finie.",
+          "Mon commandant a demandé sa retraite anticipée.",
+          "J'ai fait mon testament. Je te lègue mes terrains.",
+          "Il y a un dinosaure dans mon deck. Il est mort de vieillesse.",
+          "Le mana ne s'abîme pas. Moi, si.",
+          "Tu réfléchis avec un seul neurone engagé, ou les deux ?",
+          "Fais un mulligan de cerveau, gros terrain de base.",
+          "T'as la vitesse d'un mur 0/4 et le charisme aussi.",
+          "Même ton deck a l'air de s'ennuyer, espèce de jeton 1/1.",
+          "Si la lenteur était une couleur, tu serais mono-toi.",
+          "Ton cerveau est engagé. Il se dégage quand, au juste ?",
+          "Ce n'est pas une insulte, tête de Forêt. C'est un constat chronométré.",
         ];
         const START_LIFE = 40,
           CMD_LETHAL = 21;
@@ -3704,6 +3788,39 @@
             if (c.cmd && n) d.cmd[c.id] = (d.cmd[c.id] || 0) + n;
           }
           return out;
+        }
+        /* Ce que risque un joueur attaqué (étapes attaquants et bloqueurs) : blessures si rien
+           n'est bloqué (all), avec les blocages déjà choisis (now), et blessures de commandant
+           (cmd { carte: n }, sans blocage). lethal : mortel sans blocage (PV ou 21 d'un commandant). */
+        function combatThreat(s, pid) {
+          const k = s.combat,
+            p = s.players[pid];
+          if (!k || !p || k.step === "damage") return null;
+          const ids = Object.keys(k.att).filter(
+            (id) => k.att[id] === pid && s.cards[id],
+          );
+          if (!ids.length) return null;
+          const blocked = {};
+          for (const b in k.blk) blocked[k.blk[b]] = true;
+          let all = 0,
+            now = 0;
+          const cmd = {};
+          ids.forEach((id) => {
+            const c = s.cards[id],
+              n = Math.max(0, powerOf(c, s));
+            all += n;
+            if (!blocked[id]) now += n;
+            if (c.cmd && n) cmd[id] = (cmd[id] || 0) + n;
+          });
+          const cmdLethal = Object.keys(cmd).some(
+            (id) => ((p.cmd || {})[id] || 0) + cmd[id] >= CMD_LETHAL,
+          );
+          return {
+            all: all,
+            now: now,
+            cmd: cmd,
+            lethal: p.life - all <= 0 || cmdLethal,
+          };
         }
         function combatStep(s, a, who) {
           const k = s.combat;
@@ -4878,6 +4995,7 @@
           powerOf: powerOf,
           combatants: combatants,
           combatDamage: combatDamage,
+          combatThreat: combatThreat,
           grpMembers: grpMembers,
           grpLead: grpLead,
           grpSig: grpSig,
@@ -6244,6 +6362,7 @@
             break;
           case "note":
             if (a.dice) sfx("dice");
+            if (a.roll) showRoll(a);
             break;
           case "chat":
             if (a.by !== myId) sfx("tick");
@@ -6325,6 +6444,65 @@
           setTimeout(() => (o.className = ""), t + 3200),
         );
       }
+      /* Lancer de dé ou pile ou face : montré à toute la table, lanceur compris. Les
+         valeurs défilent puis s'arrêtent sur le résultat porté par l'action. */
+      let rollT = [];
+      function showRoll(a) {
+        const r = a.roll || {};
+        if (r.first) {
+          if (S.players[r.first]) showDraw({ pid: r.first });
+          return;
+        }
+        const o = $("#rollfx"),
+          coin = !!r.coin,
+          n = Math.max(2, r.n | 0 || 6),
+          face = (v) => (coin ? (v === "pile" ? "Pile" : "Face") : String(v)),
+          val = h("div", { class: "rval" + (coin ? " coin" : "") }),
+          res = h("div", { class: "dres" });
+        rollT.forEach(clearTimeout);
+        rollT = [];
+        o.replaceChildren(
+          h(
+            "div",
+            { class: "dtitle" },
+            (coin ? "🪙 " : "🎲 ") +
+              (a.by === myId ? "Tu lances " : pname(a.by) + " lance ") +
+              (r.label || "un dé"),
+          ),
+          val,
+          res,
+        );
+        o.className = "on";
+        let t = 0;
+        for (let i = 0; i < 10; i++) {
+          t += 45 + i * i * 3;
+          const k = i;
+          rollT.push(
+            setTimeout(() => {
+              val.textContent = coin
+                ? face(k % 2 ? "pile" : "face")
+                : String(1 + rnd(n));
+            }, t),
+          );
+        }
+        rollT.push(
+          setTimeout(() => {
+            val.textContent = face(r.v);
+            o.classList.add("done");
+            const crit = !coin && n === 20 && (r.v === 20 || r.v === 1);
+            o.classList.toggle("crit", crit && r.v === 20);
+            o.classList.toggle("fumble", crit && r.v === 1);
+            res.textContent = crit
+              ? r.v === 20
+                ? "Critique !"
+                : "Échec critique…"
+              : coin
+                ? ""
+                : "sur " + n;
+          }, t + 60),
+          setTimeout(() => (o.className = ""), t + 3000),
+        );
+      }
       /* Un joueur me presse : bruit désagréable, table qui tremble et son petit mot. */
       function showHurry(a) {
         const o = $("#hurryfx");
@@ -6373,8 +6551,16 @@
             h(
               "h2",
               {},
-              (a.by === myId ? "Tu révèles" : pname(a.by) + " révèle") +
-                (a.what ? " " + a.what : ""),
+              a.by === myId
+                ? "Tu révèles" +
+                    (a.what
+                      ? " " +
+                        a.what
+                          .replace(/\bsa\b/g, "ta")
+                          .replace(/\bson\b/g, "ton")
+                          .replace(/\bses\b/g, "tes")
+                      : "")
+                : pname(a.by) + " révèle" + (a.what ? " " + a.what : ""),
             ),
             h(
               "div",
@@ -6711,6 +6897,7 @@
               String(p.life),
             ),
             mine ? pm("life", 1, "+") : null,
+            threatEl(p),
           ),
           // blessures de commandant : le bouton du détail et une pastille par commandant adverse
           h(
@@ -8915,6 +9102,63 @@
         )
           e.classList.add("cbcan");
       }
+      // pastille « −X » à côté des PV d'un joueur attaqué : ce qu'il perd s'il ne bloque rien
+      function threatEl(p) {
+        const th = Core.combatThreat(S, p.id);
+        if (!th || !th.all) return null;
+        return h(
+          "span",
+          {
+            class: "lthreat" + (th.lethal ? " lethal" : ""),
+            title:
+              "Attaqué : " +
+              th.all +
+              " blessure" +
+              (th.all > 1 ? "s" : "") +
+              " sans blocage (" +
+              p.life +
+              " → " +
+              (p.life - th.all) +
+              " PV)" +
+              (th.now !== th.all
+                ? ", " + th.now + " avec les blocages choisis"
+                : "") +
+              (th.lethal ? " · mortel" : ""),
+          },
+          (th.lethal ? "☠ " : "") + "−" + th.all,
+        );
+      }
+      // détail pour le défenseur, dans la barre de combat
+      function threatTxt(pid) {
+        const th = Core.combatThreat(S, pid),
+          p = S.players[pid];
+        if (!th || !th.all) return null;
+        const nc = Object.keys(th.cmd)
+          .map(
+            (id) =>
+              ((p.cmd || {})[id] || 0) +
+              th.cmd[id] +
+              "/" +
+              Core.CMD_LETHAL +
+              " de " +
+              Core.cardName(S.cards[id]),
+          )
+          .join(", ");
+        return h(
+          "span",
+          { class: "cbthreat" + (th.lethal ? " lethal" : "") },
+          "Sans blocage : −" +
+            th.all +
+            " PV (" +
+            p.life +
+            " → " +
+            (p.life - th.all) +
+            ")" +
+            (th.now !== th.all ? " · avec tes blocages : −" + th.now : "") +
+            (nc ? " · commandant " + nc : "") +
+            (th.lethal ? " · ☠ mortel" : ""),
+        );
+      }
       function combatBar() {
         const k = S.combat;
         if (!k) {
@@ -9070,6 +9314,7 @@
             h("small", {}, STEP[k.step]),
           ),
           h("span", { class: "cbh" }, hint),
+          iDef && k.step !== "damage" ? threatTxt(myId) : null,
           extra,
           h(
             "span",
@@ -9776,7 +10021,11 @@
                 }),
             ],
             "-",
-          ].concat(moves);
+          ].concat(
+            moves,
+            c.ctrl === myId ? ["-", { h: "Toute ma main" }] : [],
+            c.ctrl === myId ? handItems() : [],
+          );
         } else {
           items = [
             ["Mettre sur le champ de bataille", () => playCard(c)],
@@ -9929,6 +10178,18 @@
             "-",
             { h: "Dessus de la bibliothèque" },
             [
+              "Regarder la carte du dessus",
+              () => {
+                if (!top()) return;
+                act({
+                  type: "note",
+                  text:
+                    myName + " regarde la carte du dessus de sa bibliothèque.",
+                });
+                openViewer({ pid: myId, zone: "library", n: 1 });
+              },
+            ],
+            [
               "Regarder les X cartes du dessus…",
               async () => {
                 const n = await askN("Combien de cartes regarder ?", 3);
@@ -9953,6 +10214,24 @@
                     type: "reveal",
                     cids: [top()],
                     what: "la carte du dessus de sa bibliothèque",
+                  });
+              },
+            ],
+            [
+              "Révéler les X cartes du dessus…",
+              async () => {
+                const n = await askN("Combien de cartes révéler ?", 3);
+                const ids = n ? me().zones.library.slice(0, n) : [];
+                if (ids.length)
+                  act({
+                    type: "reveal",
+                    cids: ids,
+                    what:
+                      ids.length > 1
+                        ? "les " +
+                          ids.length +
+                          " cartes du dessus de sa bibliothèque"
+                        : "la carte du dessus de sa bibliothèque",
                   });
               },
             ],
@@ -10091,42 +10370,41 @@
           { fill: fill },
         );
       }
-      function openHandMenu(x, y) {
-        const m = me();
-        if (!m) return;
-        showMenu(
+      // actions sur toute sa main : menu du fond de la main, et menu d'une carte de la main
+      // (une main pleine ne laisse plus de fond où cliquer)
+      function handItems() {
+        return [
           [
-            [
-              "Révéler ma main à la table",
-              () =>
-                act({
-                  type: "reveal",
-                  cids: me().zones.hand.slice(),
-                  what: "sa main",
-                }),
-            ],
-            [
-              "Défausser une carte au hasard",
-              () => {
-                const hd = me().zones.hand;
-                if (hd.length) moveTo([hd[rnd(hd.length)]], "graveyard");
-              },
-            ],
-            [
-              "Défausser toute ma main",
-              () =>
-                act({
-                  type: "zoneAll",
-                  pid: myId,
-                  from: "hand",
-                  to: "graveyard",
-                }),
-            ],
-            deciding() ? ["Mulligan", mulligan] : null,
+            "Révéler ma main à la table",
+            () =>
+              act({
+                type: "reveal",
+                cids: me().zones.hand.slice(),
+                what: "sa main",
+              }),
           ],
-          x,
-          y,
-        );
+          [
+            "Défausser une carte au hasard",
+            () => {
+              const hd = me().zones.hand;
+              if (hd.length) moveTo([hd[rnd(hd.length)]], "graveyard");
+            },
+          ],
+          [
+            "Défausser toute ma main",
+            () =>
+              act({
+                type: "zoneAll",
+                pid: myId,
+                from: "hand",
+                to: "graveyard",
+              }),
+          ],
+          deciding() ? ["Mulligan", mulligan] : null,
+        ];
+      }
+      function openHandMenu(x, y) {
+        if (me()) showMenu(handItems(), x, y);
       }
       function openPileMenu(pid, zone, x, y) {
         const p = S.players[pid];
@@ -11991,12 +12269,15 @@
       $("#btoken").onclick = openToken;
       $("#bdice").onclick = (e) => {
         const r = e.currentTarget.getBoundingClientRect(),
-          roll = (n, label) => () =>
+          roll = (n, label) => () => {
+            const v = 1 + rnd(n);
             act({
               type: "note",
               dice: true,
-              text: myName + " lance " + label + " : " + (1 + rnd(n)) + ".",
+              roll: { n: n, v: v, label: label },
+              text: myName + " lance " + label + " : " + v + ".",
             });
+          };
         showMenu(
           [
             ["Dé 6", roll(6, "un dé 6")],
@@ -12010,16 +12291,15 @@
             ],
             [
               "Pile ou face",
-              () =>
+              () => {
+                const v = rnd(2) ? "pile" : "face";
                 act({
                   type: "note",
                   dice: true,
-                  text:
-                    myName +
-                    " joue à pile ou face : " +
-                    (rnd(2) ? "pile" : "face") +
-                    ".",
-                }),
+                  roll: { coin: true, v: v, label: "une pièce" },
+                  text: myName + " joue à pile ou face : " + v + ".",
+                });
+              },
             ],
             S.order.length ? "-" : null,
             S.order.length
@@ -12030,6 +12310,7 @@
                     act({
                       type: "note",
                       dice: true,
+                      roll: { first: pid },
                       text: "Tirage au sort : " + pname(pid) + " commence.",
                     });
                     act({ type: "turn", pid: pid, first: true });
