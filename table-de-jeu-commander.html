@@ -1659,6 +1659,22 @@
         padding: 0 6px;
         font-size: 11px;
       }
+      /* carte devenue une copie d'une autre */
+      .card .cpy {
+        position: absolute;
+        top: 4%;
+        right: 4%;
+        padding: 0 4px;
+        border-radius: 4px;
+        background: #3a5fa8;
+        color: #fff;
+        font:
+          700 max(8px, calc(var(--cw) / 10)) / 1.4 Inter,
+          sans-serif;
+        text-transform: uppercase;
+        box-shadow: 0 1px 3px #000a;
+        pointer-events: none;
+      }
       .tag.land {
         color: var(--mute);
         border-style: dashed;
@@ -3251,7 +3267,65 @@
           const i = z ? z.indexOf(c.id) : -1;
           if (i >= 0) z.splice(i, 1);
         }
+        /* Copie (CR 707) : la carte prend les valeurs copiables d'une autre (sa face visible
+           seulement, CR 707.8 ; celles d'une copie sont déjà copiées, CR 707.3). Elle garde
+           ses marqueurs, bonus, état engagé, équipements (CR 707.2). c.orig garde ses propres
+           valeurs : elle les reprend en quittant le champ de bataille ou sur demande. */
+        const COPY_KEYS = [
+          "name",
+          "label",
+          "fn",
+          "vn",
+          "img",
+          "img2",
+          "pt",
+          "pt2",
+          "name2",
+          "pn",
+          "mv",
+          "mc",
+          "mc2",
+          "eqb",
+          "st",
+          "stx",
+          "vig",
+          "tl",
+        ];
+        function copyVals(src) {
+          const back = !!(src.side && src.img2),
+            fns = String(src.fn || "").split(" // ");
+          return {
+            name: faceName(src),
+            label: back ? "" : src.label,
+            fn: src.img2 ? fns[back ? 1 : 0] || "" : src.fn,
+            vn: back ? "" : src.vn,
+            img: back ? src.img2 : src.img,
+            img2: "",
+            pt: back && src.pt2 != null ? src.pt2 : src.pt,
+            pt2: null,
+            name2: "",
+            pn: src.pn,
+            mv: src.mv,
+            mc: back ? src.mc2 : src.mc,
+            mc2: "",
+            eqb: src.eqb,
+            st: src.st,
+            stx: src.stx,
+            vig: src.vig,
+            tl: faceTl(src),
+          };
+        }
+        function uncopy(c) {
+          if (!c.orig) return;
+          COPY_KEYS.forEach((k) => (c[k] = c.orig[k]));
+          c.orig = null;
+        }
+        // nom d'origine d'une copie (pour l'aperçu et le journal)
+        function origName(c) {
+          return c.orig ? cardName(Object.assign({}, c.orig, { side: 0 })) : "";
+        }
         function clean(c) {
+          uncopy(c);
           c.tapped = false;
           c.counters = {};
           c.mod = null;
@@ -3553,6 +3627,8 @@
             c.base || null,
             c.fix || null,
             c.anim || null,
+            // une copie ne se groupe pas avec l'original (elle redevient autre chose en partant)
+            c.orig ? c.orig.name : null,
           ]);
         }
         // identifiants + tous les membres de leurs groupes (sans doublon)
@@ -4572,6 +4648,46 @@
               );
               break;
             }
+            case "copy": {
+              const c = s.cards[a.cid];
+              if (!c || c.zone !== "battlefield" || c.faceDown) break;
+              if (a.reset) {
+                if (!c.orig) break;
+                const was = cardName(c);
+                uncopy(c);
+                c.side = 0;
+                say(
+                  s,
+                  a,
+                  was +
+                    " n'est plus une copie : redevient " +
+                    cardName(c) +
+                    ".",
+                );
+                break;
+              }
+              const src = s.cards[a.of];
+              if (!src || src.id === c.id || src.faceDown) break;
+              const before = c.orig ? origName(c) : cardName(c),
+                vals = copyVals(src);
+              if (!c.orig) {
+                c.orig = {};
+                COPY_KEYS.forEach((k) => (c.orig[k] = c[k]));
+              }
+              Object.assign(c, vals);
+              c.side = 0;
+              say(
+                s,
+                a,
+                who +
+                  " : " +
+                  before +
+                  " devient une copie de " +
+                  cardName(c) +
+                  ".",
+              );
+              break;
+            }
             case "animate": {
               const cs = targetsOf(s, a);
               if (!cs.length) break;
@@ -5052,6 +5168,7 @@
           natCreature: natCreature,
           devotion: devotion,
           cardName: cardName,
+          origName: origName,
           faceTl: faceTl,
           isCreature: isCreature,
           attachedTo: attachedTo,
@@ -6769,6 +6886,21 @@
           if (!paintImg(e, c.side && c.img2 ? c.img2 : c.img))
             e.append(txtEl(c, o.bf));
           if (c.label) e.append(h("div", { class: "lbl" }, c.label));
+          if (c.orig && o.bf)
+            e.append(
+              h(
+                "span",
+                {
+                  class: "cpy",
+                  title:
+                    "Copie de " +
+                    Core.cardName(c) +
+                    " — carte d'origine : " +
+                    Core.origName(c),
+                },
+                "copie",
+              ),
+            );
           const pb = o.bf && ptBadge(c);
           if (pb) e.append(pb);
           if (o.bf) combatMark(c, e);
@@ -8048,6 +8180,7 @@
           !e &&
           !c.fix &&
           !c.anim &&
+          !c.orig &&
           !stolen &&
           !atts.length &&
           !host &&
@@ -8086,6 +8219,10 @@
           );
         else if (c.crew && !sc)
           rows.push(row("Créature jusqu'à la fin du tour"));
+        if (c.orig)
+          rows.push(
+            row("Copie de " + Core.cardName(c), "carte : " + Core.origName(c)),
+          );
         if (c.anim)
           rows.push(
             row(
@@ -8967,6 +9104,27 @@
             () => act({ type: "animate", cids: ids, cr: false }),
           ]);
         return out.length ? [{ h: "Type" }].concat(out) : [];
+      }
+      // Devenir une copie d'un autre permanent (Clone, Image fantasmatique…), ou redevenir soi
+      function copyItems(c) {
+        if (c.faceDown || c.ctrl !== myId) return [];
+        const out = [
+          [
+            "Devenir une copie de…",
+            () =>
+              pickTarget(
+                "Clique sur le permanent que " + Core.cardName(c) + " copie",
+                (x) => x.id !== c.id && !x.faceDown,
+                (x) => act({ type: "copy", cid: c.id, of: x.id }),
+              ),
+          ],
+        ];
+        if (c.orig)
+          out.push([
+            "Redevenir " + Core.origName(c),
+            () => act({ type: "copy", cid: c.id, reset: true }),
+          ]);
+        return [{ h: "Copie" }].concat(out);
       }
       async function askAnimate(ids, eot) {
         const c = S.cards[ids[0]],
@@ -10150,7 +10308,12 @@
             ],
             "-",
           ]
-            .concat(bulkItems([c.id]), typeItems([c.id]), specialItems(c))
+            .concat(
+              bulkItems([c.id]),
+              typeItems([c.id]),
+              copyItems(c),
+              specialItems(c),
+            )
             .concat([
               "-",
               [

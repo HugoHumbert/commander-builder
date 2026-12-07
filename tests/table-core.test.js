@@ -839,6 +839,138 @@ describe("cartes double face", () => {
   });
 });
 
+describe("copie d'un permanent (CR 707)", () => {
+  function setup() {
+    const s = table(2);
+    const put = (pid, id) =>
+      act(s, pid, {
+        type: "move",
+        cid: id,
+        to: { pid, zone: "battlefield" },
+        x: 10,
+        y: 10,
+      });
+    // p1-c10 joue le Clone, p2-c11 est la créature copiée
+    Object.assign(s.cards["p1-c10"], {
+      name: "Clone",
+      tl: "Creature — Shapeshifter",
+      pt: "0/0",
+      mc: "{3}{U}",
+      img: "clone.jpg",
+      vn: "Doublure",
+    });
+    Object.assign(s.cards["p2-c11"], {
+      name: "Seigneur des Rats",
+      tl: "Creature — Rat Lord",
+      pt: "3/3",
+      mc: "{1}{B}{B}",
+      img: "rats.jpg",
+      vn: "",
+      vig: true,
+    });
+    put("p1", "p1-c10");
+    put("p2", "p2-c11");
+    return s;
+  }
+
+  test("la carte prend les valeurs copiables, garde son état, et redevient elle-même en quittant le champ de bataille", () => {
+    const s = setup(),
+      c = s.cards["p1-c10"];
+    act(s, "p1", { type: "counter", cid: c.id, k: "+1/+1", d: 2 });
+    act(s, "p1", { type: "tap", cids: [c.id] });
+    act(s, "p1", { type: "copy", cid: c.id, of: "p2-c11" });
+    assert.equal(
+      lastLog(s),
+      "Joueur 1 : Doublure devient une copie de Seigneur des Rats.",
+    );
+    assert.equal(c.name, "Seigneur des Rats");
+    assert.equal(c.img, "rats.jpg");
+    assert.equal(c.tl, "Creature — Rat Lord");
+    assert.equal(c.vig, true);
+    assert.equal(c.vn, "", "le nom de proxy du Clone ne reste pas");
+    assert.equal(Core.ptOf(c, s).txt, "5/5", "3/3 copié + ses 2 marqueurs");
+    assert.equal(c.tapped, true, "reste engagée");
+    assert.equal(c.owner, "p1");
+    assert.equal(c.token, false);
+    assert.equal(Core.origName(c), "Doublure");
+    assert.deepEqual(
+      Core.devotion(s, "p1").B >= 2,
+      true,
+      "dévotion de la copie",
+    );
+    // pas groupée avec l'original
+    assert.notEqual(Core.grpSig(c), Core.grpSig(s.cards["p2-c11"]));
+    // en main : redevient le Clone
+    act(s, "p1", { type: "move", cid: c.id, to: { pid: "p1", zone: "hand" } });
+    assert.equal(c.name, "Clone");
+    assert.equal(c.vn, "Doublure");
+    assert.equal(c.img, "clone.jpg");
+    assert.equal(c.orig, null);
+  });
+
+  test("redevenir soi sur demande ; copier une copie ; refus pour soi-même et face cachée", () => {
+    const s = setup(),
+      c = s.cards["p1-c10"];
+    act(s, "p1", { type: "copy", cid: c.id, of: c.id });
+    assert.ok(!c.orig);
+    assert.equal(c.name, "Clone", "pas de copie de soi-même");
+    act(s, "p1", { type: "copy", cid: c.id, of: "p2-c11" });
+    // une deuxième carte copie la copie : elle devient un Seigneur des Rats (CR 707.3)
+    const d = s.cards["p1-c12"];
+    Object.assign(d, { name: "Image", tl: "Creature — Illusion", pt: "0/0" });
+    act(s, "p1", {
+      type: "move",
+      cid: d.id,
+      to: { pid: "p1", zone: "battlefield" },
+    });
+    act(s, "p1", { type: "copy", cid: d.id, of: c.id });
+    assert.equal(d.name, "Seigneur des Rats");
+    assert.equal(d.orig.name, "Image");
+    // le Clone copie autre chose : il garde son origine
+    act(s, "p1", { type: "copy", cid: c.id, of: d.id });
+    assert.equal(c.orig.name, "Clone");
+    act(s, "p1", { type: "copy", cid: c.id, reset: true });
+    assert.equal(c.name, "Clone");
+    assert.match(lastLog(s), /n'est plus une copie : redevient Doublure\./);
+    // face cachée : rien
+    act(s, "p1", {
+      type: "move",
+      cid: "p1-c13",
+      to: { pid: "p1", zone: "battlefield" },
+      faceDown: true,
+    });
+    act(s, "p1", { type: "copy", cid: c.id, of: "p1-c13" });
+    assert.equal(c.orig, null);
+  });
+
+  test("copier une carte double face montrée sur son verso : seulement cette face (CR 707.8)", () => {
+    const s = setup(),
+      c = s.cards["p1-c10"],
+      v = s.cards["p2-c12"];
+    Object.assign(v, {
+      name: "Avant // Arrière",
+      tl: "Creature — Human // Creature — Werewolf",
+      img: "a.jpg",
+      img2: "b.jpg",
+      pt: "2/2",
+      pt2: "4/4",
+      name2: "Arrière",
+    });
+    act(s, "p2", {
+      type: "move",
+      cid: v.id,
+      to: { pid: "p2", zone: "battlefield" },
+    });
+    act(s, "p2", { type: "transform", cid: v.id });
+    act(s, "p1", { type: "copy", cid: c.id, of: v.id });
+    assert.equal(c.name, "Arrière");
+    assert.equal(c.img, "b.jpg");
+    assert.equal(c.img2, "");
+    assert.equal(c.pt, "4/4");
+    assert.equal(c.tl, "Creature — Werewolf");
+  });
+});
+
 describe("terrain joué ce tour (CR 305.2)", () => {
   test("compté depuis la main seulement, remis à zéro au tour suivant et à la nouvelle partie", () => {
     const s = table(2);

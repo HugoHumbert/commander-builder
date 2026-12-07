@@ -2824,6 +2824,76 @@ describe("plateaux en grille", () => {
   });
 });
 
+describe("devenir une copie", () => {
+  test("menu « Devenir une copie de… », clic sur la cible, pastille, aperçu, puis redevenir soi", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    const me = host.run("myId"),
+      gid = guest.run("myId");
+    const pick = (t, name) =>
+      t.run(
+        `Object.values(S.cards).find((c) => c.owner === myId && c.name === ${JSON.stringify(name)}).id`,
+      );
+    const clone = pick(host, "Lightning Bolt"),
+      target = pick(guest, JUDITH);
+    await host.act({
+      type: "move",
+      cid: clone,
+      to: { pid: me, zone: "battlefield" },
+      x: 10,
+      y: 10,
+    });
+    await guest.act({
+      type: "move",
+      cid: target,
+      to: { pid: gid, zone: "battlefield" },
+      x: 40,
+      y: 10,
+    });
+    await waitFor(() => host.$(`.bf .card[data-cid="${target}"]`));
+    const el = (id) => host.$(`.bf .card[data-cid="${id}"]`);
+    host.rightClick(el(clone));
+    assert.ok(host.menu().includes("Devenir une copie de…"));
+    host.clickMenu("Devenir une copie de…");
+    assert.ok(host.document.body.classList.contains("picking"));
+    press(host, el(target));
+    await waitFor(() => host.run(`S.cards["${clone}"].name`) === JUDITH, {
+      msg: "copie faite",
+    });
+    await host.painted();
+    assert.equal(el(clone).querySelector(".cpy").textContent, "copie");
+    assert.match(
+      el(clone).querySelector(".cpy").title,
+      /carte d'origine : Éclair/,
+    );
+    assert.match(
+      host.run("S.log[S.log.length - 1].m"),
+      /Alice : Éclair devient une copie de Dame Papillon\./,
+    );
+    // l'invité voit aussi la copie
+    await waitFor(() => guest.run(`S.cards["${clone}"].name`) === JUDITH);
+    host.run(
+      `showPreview(document.querySelector('.bf .card[data-cid="${clone}"]'))`,
+    );
+    assert.match(
+      host.$("#preview .pmods").textContent,
+      /Copie de Dame Papillon\s*carte : Éclair/,
+    );
+    host.rightClick(el(clone));
+    host.clickMenu("Redevenir Éclair");
+    await waitFor(
+      () => host.run(`S.cards["${clone}"].name`) === "Lightning Bolt",
+    );
+    await host.painted();
+    assert.equal(el(clone).querySelector(".cpy"), null);
+    // la carte d'un adversaire ne propose pas de devenir une copie
+    host.rightClick(el(target));
+    assert.ok(!host.menu().includes("Devenir une copie de…"));
+  });
+});
+
 describe("forfait", () => {
   test("l'hôte peut déclarer forfait depuis « Finir la partie » : la partie continue sans lui", async () => {
     const hub = makeHub();
