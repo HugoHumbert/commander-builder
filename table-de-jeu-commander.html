@@ -246,7 +246,7 @@
       }
       /* en grille : terrains plus petits que le reste, à leur place (pas d'effet de survol) */
       .bf .card.sland {
-        --cw: calc(min(8cqw, 30cqh) * var(--bz, 1) * 0.6);
+        --cw: calc(var(--cwb, min(8cqw, 30cqh)) * var(--bz, 1) * 0.6);
       }
 
       /* Plateau d'un joueur */
@@ -481,7 +481,8 @@
         min-height: 0;
         overflow: hidden;
         container-type: size;
-        --cw: calc(min(8cqw, 30cqh) * var(--bz, 1));
+        /* --cwb : taille commune à tous les plateaux de la grille (syncCardSize) */
+        --cw: calc(var(--cwb, min(8cqw, 30cqh)) * var(--bz, 1));
         background:
           radial-gradient(
             ellipse at 50% 130%,
@@ -1151,6 +1152,40 @@
         padding: 8px 10px;
         font-size: 14px;
         border-bottom: 1px solid var(--line);
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      /* le titre masque le journal */
+      #logp h3::after {
+        content: "›";
+        font-size: 18px;
+        line-height: 1;
+        color: var(--mute);
+      }
+      #logp h3:hover::after {
+        color: var(--gold);
+      }
+      body.nolog #logp {
+        display: none;
+      }
+      /* journal masqué : petit onglet qui dépasse à droite pour le rouvrir */
+      #logtab {
+        display: none;
+        position: fixed;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        writing-mode: vertical-rl;
+        padding: 12px 5px;
+        border-radius: 8px 0 0 8px;
+        border-right: 0;
+        font-size: 12px;
+        z-index: 50;
+      }
+      body.nolog #app:not([hidden]) ~ #logtab {
+        display: block;
       }
       #log {
         overflow: auto;
@@ -1606,9 +1641,6 @@
         max-width: 90vw;
       }
       @media (max-width: 800px) {
-        #logp {
-          display: none;
-        }
         #preview {
           display: none !important;
         }
@@ -2277,7 +2309,6 @@
         #battack .lb,
         #buntap .lb,
         #bdice .lb,
-        #blog .lb,
         #bleave .lb,
         #bend .lb {
           display: none;
@@ -3174,7 +3205,6 @@
         ></button>
         <button id="bsound" title="Sons"></button>
         <button id="bhelp" title="Raccourcis">?</button>
-        <button id="blog">Journal</button>
         <button
           id="bend"
           class="danger"
@@ -3190,7 +3220,7 @@
         <section id="handbar" data-drop="hand"></section>
       </main>
       <aside id="logp">
-        <h3>Journal</h3>
+        <h3 id="loghide" title="Masquer le journal">Journal</h3>
         <div id="log"></div>
         <form id="chat">
           <input id="chatin" placeholder="Message…" maxlength="200" />
@@ -3198,6 +3228,7 @@
       </aside>
     </div>
 
+    <button id="logtab" title="Afficher le journal">Journal</button>
     <div id="preview"></div>
     <div id="marquee"></div>
     <div id="banner"></div>
@@ -5334,7 +5365,6 @@
           ["#bdice", "dice"],
           ["#bturn", "hourglass"],
           ["#bend", "flag"],
-          ["#blog", "scroll"],
           ["#bleave", "door"],
         ].forEach(([sel, n]) => {
           const b = $(sel);
@@ -6989,6 +7019,21 @@
           e.style.gridColumn = String(cells[i][1]);
         });
       }
+      /* En grille, les cartes ont la même taille sur tous les plateaux : celle du plus petit
+         (sinon, en mode Étoile, les plateaux du haut, plus larges, ont de plus grosses cartes). */
+      function syncCardSize(grid) {
+        const t = $("#table");
+        let base = Infinity;
+        if (grid)
+          $$(".board .bf").forEach((b) => {
+            const w = b.clientWidth,
+              hh = b.clientHeight;
+            if (w > 0 && hh > 0) base = Math.min(base, 0.08 * w, 0.3 * hh);
+          });
+        if (isFinite(base))
+          t.style.setProperty("--cwb", base.toFixed(1) + "px");
+        else t.style.removeProperty("--cwb");
+      }
       // grille à tailles égales : disposition côte à côte et au moins 3 joueurs
       const gridOn = () => side && S.order.length >= 3;
       function cardEl(c, o) {
@@ -7582,6 +7627,7 @@
               ),
         );
         placeBoards(grid, gc, seq);
+        syncCardSize(grid);
         const hb = $("#handbar");
         hb.replaceChildren();
         hb.dataset.pile = myId + ":hand";
@@ -8566,7 +8612,11 @@
         if (e.button !== 0 || t.closest("[data-ctr]")) return;
         const el = t.closest(".card[data-cid]");
         if (!el) {
-          if (t.closest("#modal,#ask,#over,#reveal,#top,#logp,.bhead,#menu"))
+          if (
+            t.closest(
+              "#modal,#ask,#over,#reveal,#top,#logp,#logtab,.bhead,#menu",
+            )
+          )
             return;
           if (!e.shiftKey) clearSel();
           if (t.classList.contains("bf") && t.dataset.bf === myId)
@@ -13012,12 +13062,21 @@
       $("#bzval").onclick = () => setZoom(1);
       setZoom(store("cmdtable-zoom") || 1);
       $("#bhome").onclick = goHome;
-      $("#blog").onclick = () => {
-        const l = $("#logp");
-        l.style.display =
-          getComputedStyle(l).display === "none" ? "grid" : "none";
+      // journal : le titre le masque, l'onglet à droite le rouvre (mémorisé)
+      function setLog(on) {
+        document.body.classList.toggle("nolog", !on);
+        store("cmdtable-log", on);
         render();
-      };
+      }
+      $("#loghide").onclick = () => setLog(false);
+      $("#logtab").onclick = () => setLog(true);
+      {
+        const lo = store("cmdtable-log");
+        document.body.classList.toggle(
+          "nolog",
+          lo === false || (lo == null && innerWidth <= 800),
+        );
+      }
       $("#bcode").onclick = () => {
         const txt = /^https?:/.test(location.protocol)
             ? location.href.split("#")[0] + "#" + code

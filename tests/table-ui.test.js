@@ -2911,6 +2911,30 @@ describe("plateaux en grille", () => {
     assert.match(t.$("#over").textContent, /Ses deux ennemis sont éliminés/);
   });
 
+  test("régression : en grille, les cartes ont la même taille sur tous les plateaux (celle du plus petit)", async () => {
+    const { t } = await seated();
+    for (const id of ["p2", "p3"]) await seat(t, id);
+    // jsdom ne calcule pas la mise en page : p3 a un champ de bataille plus large
+    t.run(`(() => {
+      const P = HTMLElement.prototype;
+      const dim = (big, small) => ({
+        configurable: true,
+        get() {
+          if (!this.classList.contains("bf")) return 0;
+          return this.closest('[data-board="p3"]') ? big : small;
+        },
+      });
+      Object.defineProperty(P, "clientWidth", dim(900, 600));
+      Object.defineProperty(P, "clientHeight", dim(500, 500));
+      paint();
+    })()`);
+    assert.equal(t.$("#table").style.getPropertyValue("--cwb"), "48.0px");
+    // hors grille : chaque plateau garde sa propre taille
+    t.$("#blayout").click();
+    await t.painted();
+    assert.equal(t.$("#table").style.getPropertyValue("--cwb"), "");
+  });
+
   test("3 joueurs et plus : un plateau de même taille par joueur ; terrains réduits", async () => {
     const { t } = await seated();
     const grid = () => t.document.body.classList.contains("eqgrid"),
@@ -2951,6 +2975,27 @@ describe("plateaux en grille", () => {
     await t.painted();
     assert.ok(!grid());
     assert.ok(!card("p2-l").classList.contains("sland"));
+  });
+});
+
+describe("journal", () => {
+  test("le titre masque le journal, l'onglet de droite le rouvre ; plus de bouton Journal ; mémorisé", async () => {
+    const { t } = await seated();
+    const hidden = () => t.document.body.classList.contains("nolog"),
+      shown = (sel) => t.window.getComputedStyle(t.$(sel)).display !== "none";
+    assert.equal(t.$("#blog"), null);
+    assert.ok(!hidden());
+    assert.ok(shown("#logp"));
+    assert.ok(!shown("#logtab"));
+    t.$("#loghide").click();
+    assert.ok(hidden());
+    assert.ok(!shown("#logp"));
+    assert.ok(shown("#logtab"));
+    assert.equal(t.run('store("cmdtable-log")'), false);
+    t.$("#logtab").click();
+    assert.ok(!hidden());
+    assert.ok(shown("#logp"));
+    assert.equal(t.run('store("cmdtable-log")'), true);
   });
 });
 
