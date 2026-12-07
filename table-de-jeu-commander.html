@@ -1689,6 +1689,17 @@
         border-color: var(--ok);
         border-style: solid;
       }
+      .tag.star.enemy {
+        color: #ff8a7a;
+        border-color: #ff8a7a;
+      }
+      .tag.star.ally {
+        color: var(--mute);
+      }
+      .tag.star.me {
+        color: var(--gold);
+        border-color: var(--gold);
+      }
       .tag.mull,
       .tag.first {
         color: var(--gold);
@@ -3244,6 +3255,8 @@
             over: null,
             // tirage au sort du premier joueur : null = à faire quand chacun aura gardé sa main
             first: null,
+            // mode Étoile : { seats: [5 joueurs dans l'ordre des tours] } ou null
+            star: null,
             log: [],
           };
         }
@@ -4060,7 +4073,47 @@
           const r = apply1(s, a);
           combatPrune(s);
           grpPrune(s);
+          starPrune(s, a);
           return r;
+        }
+        /* Étoile : 5 joueurs en pentagone (sièges = ordre des tours à l'activation). Les
+           ennemis d'un joueur sont les deux joueurs qui ne sont pas ses voisins ; il gagne
+           quand ils sont tous deux éliminés. */
+        function starFoes(s, pid) {
+          const st = s.star;
+          const i = st ? st.seats.indexOf(pid) : -1;
+          if (i < 0) return [];
+          return [st.seats[(i + 2) % 5], st.seats[(i + 3) % 5]];
+        }
+        function starRole(s, pid, other) {
+          if (!s.star || pid === other || s.star.seats.indexOf(other) < 0)
+            return "";
+          const f = starFoes(s, pid);
+          return !f.length ? "" : f.indexOf(other) >= 0 ? "enemy" : "ally";
+        }
+        function starPrune(s, a) {
+          const st = s.star;
+          if (!st) return;
+          if (s.order.length !== 5 || st.seats.some((id) => !s.players[id])) {
+            s.star = null;
+            say(s, a, "Mode Étoile désactivé : il faut exactement 5 joueurs.");
+            return;
+          }
+          if (s.over) return;
+          const w = st.seats.find(
+            (id) =>
+              !s.players[id].out &&
+              starFoes(s, id).every((f) => s.players[f].out),
+          );
+          if (!w) return;
+          s.over = { winner: w, ts: a.ts || 0, star: true };
+          say(
+            s,
+            a,
+            "Étoile : " +
+              s.players[w].name +
+              " a éliminé ses deux ennemis et remporte la partie !",
+          );
         }
         function apply1(s, a) {
           const me = s.players[a.by];
@@ -4973,6 +5026,34 @@
               );
               break;
             }
+            case "star": {
+              if (!a.on) {
+                if (!s.star) break;
+                s.star = null;
+                say(s, a, who + " désactive le mode Étoile.");
+                break;
+              }
+              if (s.order.length !== 5) break;
+              s.star = { seats: s.order.slice() };
+              say(
+                s,
+                a,
+                who +
+                  " active le mode Étoile : chacun affronte les deux joueurs qui ne sont pas ses voisins. " +
+                  s.order
+                    .map(
+                      (id) =>
+                        s.players[id].name +
+                        " → " +
+                        starFoes(s, id)
+                          .map((f) => s.players[f].name)
+                          .join(" et "),
+                    )
+                    .join(" ; ") +
+                  ".",
+              );
+              break;
+            }
             case "tax": {
               const c = s.cards[a.cid];
               if (!c || !c.cmd) break;
@@ -5186,6 +5267,8 @@
           START_LIFE: START_LIFE,
           mullBottom: mullBottom,
           landsPlayed: landsPlayed,
+          starFoes: starFoes,
+          starRole: starRole,
           HURRY: HURRY,
           lethal: lethal,
           ptOf: ptOf,
@@ -6537,7 +6620,8 @@
               );
             break;
           case "concede":
-            sfx("tick");
+            // victoire en mode Étoile : ce forfait élimine le second ennemi d'un joueur
+            sfx(S.over && S.over.star && S.over.ts === a.ts ? "end" : "tick");
             break;
           case "reveal":
             sfx("flip");
@@ -6578,6 +6662,9 @@
             break;
           case "endGame":
             sfx("end");
+            break;
+          case "star":
+            banner(S.star ? "Mode Étoile" : "Mode Étoile désactivé");
             break;
           case "combat": {
             const k = S.combat;
@@ -6868,6 +6955,17 @@
         for (let c = cols; c >= 2; c--) cyc.push([2, c]);
         return cyc.slice(0, n);
       }
+      // Étoile vue de ma place (sens horaire) : moi en bas au centre, mon voisin suivant en
+      // bas à gauche, mes deux ennemis en haut, l'autre voisin en bas à droite (6 colonnes)
+      const STAR_CELLS = [
+        [2, "3 / 5"],
+        [2, "1 / 3"],
+        [1, "1 / 4"],
+        [1, "4 / 7"],
+        [2, "5 / 7"],
+      ];
+      const starOn = () =>
+        !!S.star && !!me() && S.star.seats.indexOf(myId) >= 0 && side;
       function placeBoards(grid, cols, seq) {
         const els = $$("#opps > .board, #mine > .board");
         els.forEach((e) => {
@@ -6877,7 +6975,10 @@
         if (!grid) return;
         // le spectateur occupe la place « moi »
         const ids = me() ? seq : [null].concat(seq),
-          cells = gridCells(ids.length, cols);
+          cells =
+            starOn() && ids.length === 5
+              ? STAR_CELLS
+              : gridCells(ids.length, cols);
         ids.forEach((id, i) => {
           const e =
             id === myId || id === null
@@ -7107,6 +7208,39 @@
                 : "⛰ terrain à jouer",
             ),
           );
+        // Étoile : rôle de ce joueur pour moi, ou mes ennemis sur mon plateau
+        if (S.star && me()) {
+          const role = Core.starRole(S, myId, p.id);
+          if (role)
+            stTags.push(
+              h(
+                "span",
+                {
+                  class: "tag star " + role,
+                  title:
+                    role === "enemy"
+                      ? "Mode Étoile : ton ennemi (élimine tes deux ennemis pour gagner)"
+                      : "Mode Étoile : ton voisin, pas ton ennemi",
+                },
+                role === "enemy" ? "⚔ ennemi" : "voisin",
+              ),
+            );
+          else if (mine) {
+            const foes = Core.starFoes(S, myId);
+            if (foes.length)
+              stTags.push(
+                h(
+                  "span",
+                  {
+                    class: "tag star me",
+                    title:
+                      "Mode Étoile : tu gagnes quand tes deux ennemis sont éliminés",
+                  },
+                  "★ ennemis : " + foes.map(pname).join(" et "),
+                ),
+              );
+          }
+        }
         if (S.first && S.first.pid === p.id && S.turnNo === 1)
           stTags.push(
             h(
@@ -7414,10 +7548,11 @@
         trackLife();
         const grid = gridOn(),
           nb = S.order.length + (me() ? 0 : 1),
-          gc = nb <= 3 ? nb : Math.ceil(nb / 2);
+          star = starOn() && nb === 5,
+          gc = star ? 6 : nb <= 3 ? nb : Math.ceil(nb / 2);
         document.body.classList.toggle("eqgrid", grid);
         $("#table").style.setProperty("--gcols", gc);
-        $("#table").style.setProperty("--grows", Math.ceil(nb / gc));
+        $("#table").style.setProperty("--grows", star ? 2 : Math.ceil(nb / gc));
         const before = snapshot(),
           m = me();
         const opps = $("#opps");
@@ -7638,7 +7773,10 @@
                 "div",
                 { style: "font-size:17px" },
                 w
-                  ? "🏆 Victoire de " + w.name + " !"
+                  ? "🏆 Victoire de " +
+                      w.name +
+                      " !" +
+                      (S.over.star ? " Ses deux ennemis sont éliminés." : "")
                   : "Pas de vainqueur désigné.",
               ),
               h(
@@ -10943,6 +11081,15 @@
                     ? "Revenir dans la partie"
                     : "Concéder (je suis éliminé)",
                   () => act({ type: "concede", pid: myId, v: !p.out }),
+                ]
+              : null,
+            S.order.length === 5 || S.star ? "-" : null,
+            S.order.length === 5 || S.star
+              ? [
+                  S.star
+                    ? "Désactiver le mode Étoile"
+                    : "Mode Étoile (5 joueurs en pentagone)",
+                  () => act({ type: "star", on: !S.star }),
                 ]
               : null,
             !mine && isHost ? "-" : null,

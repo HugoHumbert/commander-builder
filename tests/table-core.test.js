@@ -282,6 +282,43 @@ describe("compagnon", () => {
   });
 });
 
+describe("mode Étoile", () => {
+  test("seulement à 5 ; ennemis = les deux non-voisins ; victoire quand ils sont éliminés", () => {
+    const s4 = table(4);
+    act(s4, "p1", { type: "star", on: true });
+    assert.equal(s4.star, null, "4 joueurs : refusé");
+    const s = table(5);
+    act(s, "p1", { type: "star", on: true });
+    assert.deepEqual(s.star.seats, ["p1", "p2", "p3", "p4", "p5"]);
+    assert.deepEqual(Core.starFoes(s, "p1"), ["p3", "p4"]);
+    assert.deepEqual(Core.starFoes(s, "p3"), ["p5", "p1"]);
+    assert.equal(Core.starRole(s, "p1", "p2"), "ally");
+    assert.equal(Core.starRole(s, "p1", "p5"), "ally");
+    assert.equal(Core.starRole(s, "p1", "p4"), "enemy");
+    // p3 éliminé : ennemi de p1 et de p5, aucun n'a encore gagné
+    act(s, "p3", { type: "concede", pid: "p3", v: true });
+    assert.equal(s.over, null);
+    act(s, "p4", { type: "concede", pid: "p4", v: true });
+    assert.equal(s.over.winner, "p1");
+    assert.equal(s.over.star, true);
+    assert.match(lastLog(s), /Joueur 1 a éliminé ses deux ennemis/);
+    // nouvelle partie : le mode reste, plus de vainqueur
+    act(s, "p1", { type: "newGame", orders: {}, first: "p1" });
+    assert.ok(s.star);
+    assert.equal(s.over, null);
+    act(s, "p2", { type: "star", on: false });
+    assert.equal(s.star, null);
+  });
+
+  test("un joueur qui quitte la table désactive le mode Étoile", () => {
+    const s = table(5);
+    act(s, "p1", { type: "star", on: true });
+    act(s, "p5", { type: "leave", pid: "p5" });
+    assert.equal(s.star, null);
+    assert.match(lastLog(s), /Mode Étoile désactivé/);
+  });
+});
+
 describe("règles Commander", () => {
   test("les blessures de commandant sont comptées par commandant et retirent autant de PV", () => {
     const s = table(3);

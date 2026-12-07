@@ -2869,6 +2869,48 @@ describe("plateaux en grille", () => {
     assert.equal(t.$(`.board[data-board="p2"]`).style.gridRow, "");
   });
 
+  test("mode Étoile à 5 : pentagone vu de ma place, étiquettes ennemi / voisin, victoire", async () => {
+    const { t } = await seated();
+    const me = t.run("myId");
+    for (const id of ["p2", "p3", "p4"]) await seat(t, id);
+    t.rightClick(t.$(`[data-head="${me}"]`));
+    assert.ok(!t.menu().includes("Mode Étoile (5 joueurs en pentagone)"));
+    t.$("body").click();
+    await seat(t, "p5");
+    t.rightClick(t.$(`[data-head="${me}"]`));
+    t.clickMenu("Mode Étoile (5 joueurs en pentagone)");
+    await t.painted();
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /active le mode Étoile.*Alice → P3 et P4/,
+    );
+    const cell = (id) => {
+      const e = t.$(`.board[data-board="${id}"]`);
+      return e.style.gridRow + "/" + e.style.gridColumn;
+    };
+    assert.equal(t.$("#table").style.getPropertyValue("--gcols"), "6");
+    // moi en bas au centre, puis dans le sens horaire : bas gauche, haut, haut, bas droite
+    assert.equal(cell(me), "2/3 / 5");
+    assert.equal(cell("p2"), "2/1 / 3");
+    assert.equal(cell("p3"), "1/1 / 4");
+    assert.equal(cell("p4"), "1/4 / 7");
+    assert.equal(cell("p5"), "2/5 / 7");
+    const tag = (id) => {
+      const e = t.$(`.board[data-board="${id}"] .tag.star`);
+      return e ? e.textContent : "";
+    };
+    assert.equal(tag("p3"), "⚔ ennemi");
+    assert.equal(tag("p4"), "⚔ ennemi");
+    assert.equal(tag("p2"), "voisin");
+    assert.equal(tag(me), "★ ennemis : P3 et P4");
+    // mes deux ennemis éliminés : je gagne
+    await t.act({ type: "concede", pid: "p3", v: true });
+    assert.equal(t.run("S.over"), null);
+    await t.act({ type: "concede", pid: "p4", v: true });
+    assert.equal(t.run("S.over.winner"), me);
+    assert.match(t.$("#over").textContent, /Ses deux ennemis sont éliminés/);
+  });
+
   test("3 joueurs et plus : un plateau de même taille par joueur ; terrains réduits", async () => {
     const { t } = await seated();
     const grid = () => t.document.body.classList.contains("eqgrid"),
