@@ -1704,6 +1704,88 @@ describe("menus du clic droit", () => {
     );
   });
 
+  test("régression : X cartes du dessus, une carte mise dessous quitte la fenêtre ; la fenêtre se ferme quand tout est traité", async () => {
+    const { t } = await seated();
+    const lib = myZone(t, "library");
+    t.run("openViewer({ pid: myId, zone: 'library', n: 3 })");
+    await t.painted();
+    const shown = () => t.$$("#vgrid .cell .card").map((e) => e.dataset.cid);
+    assert.deepEqual(shown(), lib.slice(0, 3));
+    t.$(`#vgrid [data-vcid="${lib[1]}"] [data-to="library:bottom"]`).click();
+    await t.painted();
+    assert.equal(myZone(t, "library").slice(-1)[0], lib[1]);
+    assert.deepEqual(shown(), [lib[0], lib[2]], "la carte mise dessous part");
+    t.$(`#vgrid [data-vcid="${lib[0]}"] [data-to="library:top"]`).click();
+    await t.painted();
+    assert.deepEqual(shown(), [lib[2]]);
+    t.$(`#vgrid [data-vcid="${lib[2]}"] [data-to="library:bottom"]`).click();
+    await t.painted();
+    assert.equal(t.$("#modal").style.display, "none", "plus rien : fermée");
+    assert.equal(myZone(t, "library")[0], lib[0]);
+  });
+
+  test("fenêtre de cartes : sélectionner plusieurs cartes puis agir sur la sélection", async () => {
+    const { t } = await seated();
+    const lib = myZone(t, "library");
+    t.run("openViewer({ pid: myId, zone: 'library', n: 4 })");
+    await t.painted();
+    const cell = (id) => t.$(`#vgrid [data-vcid="${id}"]`);
+    const bar = (k) => t.$(`#vbar [data-vsel="${k}"]`);
+    assert.ok(bar("library:bottom").disabled, "rien de sélectionné");
+    cell(lib[2]).querySelector(".card").click();
+    cell(lib[0]).querySelector(".card").click();
+    assert.ok(cell(lib[0]).classList.contains("pick"));
+    assert.ok(!cell(lib[1]).classList.contains("pick"));
+    assert.equal(t.$("#vcount").textContent, "2 cartes sélectionnées");
+    // re-cliquer désélectionne
+    cell(lib[2]).querySelector(".card").click();
+    cell(lib[2]).querySelector(".card").click();
+    assert.equal(t.$("#vcount").textContent, "2 cartes sélectionnées");
+    bar("library:bottom").click();
+    await t.painted();
+    assert.deepEqual(
+      myZone(t, "library").slice(-2),
+      [lib[0], lib[2]],
+      "dessous, dans l'ordre affiché",
+    );
+    assert.deepEqual(
+      t.$$("#vgrid .cell .card").map((e) => e.dataset.cid),
+      [lib[1], lib[3]],
+    );
+    assert.equal(
+      t.$("#vcount").textContent,
+      "Clique sur des cartes pour les sélectionner",
+    );
+    // tout sélectionner, puis dessus : l'ordre affiché est gardé
+    t.$("#vbar [data-vall]").click();
+    assert.equal(t.$("#vbar [data-vall]").textContent, "Tout désélectionner");
+    bar("library:top").click();
+    await t.painted();
+    assert.deepEqual(myZone(t, "library").slice(0, 2), [lib[1], lib[3]]);
+    assert.equal(t.$("#modal").style.display, "none");
+  });
+
+  test("fenêtre du cimetière : la sélection va en main en une fois", async () => {
+    const { t } = await seated();
+    const hand = myZone(t, "hand").slice(0, 3);
+    for (const id of hand)
+      await t.act({
+        type: "move",
+        cid: id,
+        to: { pid: t.run("myId"), zone: "graveyard" },
+      });
+    t.run("openViewer({ pid: myId, zone: 'graveyard' })");
+    await t.painted();
+    t.$(`#vgrid [data-vcid="${hand[0]}"] .card`).click();
+    t.$(`#vgrid [data-vcid="${hand[1]}"] .card`).click();
+    t.$('#vbar [data-vsel="hand"]').click();
+    await t.painted();
+    assert.deepEqual(myZone(t, "graveyard"), [hand[2]]);
+    assert.ok(myZone(t, "hand").includes(hand[0]));
+    assert.ok(myZone(t, "hand").includes(hand[1]));
+    assert.equal(t.$$("#vgrid .cell").length, 1);
+  });
+
   test("tuteur de terrain : seuls les terrains sont proposés, puis la bibliothèque est mélangée", async () => {
     const { t } = await seated();
     const landsInLib = myZone(t, "library").filter(

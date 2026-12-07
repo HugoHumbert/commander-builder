@@ -11360,6 +11360,9 @@
             body.push(pills);
           }
         }
+        v.sel = new Set();
+        v.done = new Set();
+        if (mine) body.push(h("div", { class: "rowf", id: "vbar" }));
         body.push(h("div", { class: "grid", id: "vgrid" }));
         openModal(
           CAP[v.zone] +
@@ -11382,18 +11385,30 @@
         if (!g) return;
         const p = S.players[v.pid];
         if (!p) return;
+        if (!v.sel) v.sel = new Set();
+        if (!v.done) v.done = new Set();
         let ids = p.zones[v.zone].slice();
         if (v.n) {
           v.ids = v.ids || ids.slice(0, v.n);
+          // une carte traitée depuis la fenêtre (dessus, dessous, main…) la quitte
           ids = v.ids.filter(
             (id) =>
+              !v.done.has(id) &&
               S.cards[id] &&
               S.cards[id].zone === "library" &&
               S.cards[id].ctrl === v.pid,
           );
         } else if (v.zone === "graveyard" || v.zone === "exile") ids.reverse();
+        // plus rien à montrer parce que tout a été déplacé : la fenêtre se ferme
+        // (pas quand c'est un filtre qui masque tout)
+        if (!ids.length && v.had) {
+          closeModal();
+          return;
+        }
+        if (ids.length) v.had = true;
         const mine = v.pid === myId,
-          f = v.filter || "";
+          f = v.filter || "",
+          shown = [];
         g.replaceChildren();
         ids.forEach((id) => {
           const c = S.cards[id];
@@ -11407,6 +11422,7 @@
               ) < 0)
           )
             return;
+          shown.push(id);
           const mv = (zone, pos, t, tip) =>
             zone === v.zone && !pos
               ? null
@@ -11415,17 +11431,27 @@
                   {
                     title: tip,
                     "data-to": zone + (pos ? ":" + pos : ""),
-                    onclick: () =>
-                      zone === "battlefield"
-                        ? playCard(c)
-                        : moveTo([c.id], zone, pos),
+                    onclick: () => viewerMove(v, [c.id], zone, pos),
                   },
                   t,
                 );
           g.append(
             h(
               "div",
-              { class: "cell" },
+              {
+                class:
+                  "cell" +
+                  (mine ? " pickable" : "") +
+                  (v.sel.has(id) ? " pick" : ""),
+                "data-vcid": id,
+                // clic sur la carte : la sélectionne ou la désélectionne
+                onclick: (e) => {
+                  if (!mine || e.target.closest("button")) return;
+                  if (v.sel.has(id)) v.sel.delete(id);
+                  else v.sel.add(id);
+                  fillViewer(v);
+                },
+              },
               cardEl(c, { peek: true, face: true }),
               h(
                 "small",
@@ -11467,8 +11493,96 @@
             ),
           );
         });
+        // la sélection ne garde que les cartes encore affichées
+        Array.from(v.sel).forEach((id) => {
+          if (shown.indexOf(id) < 0) v.sel.delete(id);
+        });
         if (!g.children.length)
           g.append(h("span", { class: "hint" }, "Aucune carte."));
+        viewerBar(v, shown);
+      }
+      // barre au-dessus des cartes : agit sur toutes les cartes sélectionnées
+      function viewerBar(v, shown) {
+        const b = $("#vbar");
+        if (!b) return;
+        const ids = shown.filter((id) => v.sel.has(id)),
+          n = ids.length,
+          all = n > 0 && n === shown.length;
+        const go = (zone, pos, t) =>
+          zone === v.zone && !pos
+            ? null
+            : h(
+                "button",
+                {
+                  "data-vsel": zone + (pos ? ":" + pos : ""),
+                  disabled: !n,
+                  onclick: () => viewerMove(v, ids, zone, pos),
+                },
+                t,
+              );
+        b.replaceChildren(
+          h(
+            "button",
+            {
+              "data-vall": "",
+              disabled: !shown.length,
+              onclick: () => {
+                if (all) v.sel.clear();
+                else shown.forEach((id) => v.sel.add(id));
+                fillViewer(v);
+              },
+            },
+            all ? "Tout désélectionner" : "Tout sélectionner",
+          ),
+          h(
+            "span",
+            { class: "hint", id: "vcount" },
+            n
+              ? n + (n > 1 ? " cartes sélectionnées" : " carte sélectionnée")
+              : "Clique sur des cartes pour les sélectionner",
+          ),
+          go("hand", null, "Main"),
+          go("battlefield", null, "Champ"),
+          go("graveyard", null, "Cimetière"),
+          go("exile", null, "Exil"),
+          go("library", "top", "Dessus"),
+          go("library", "bottom", "Dessous"),
+          v.zone === "library"
+            ? h(
+                "button",
+                {
+                  "data-vsel": "reveal",
+                  disabled: !n,
+                  onclick: () =>
+                    act({
+                      type: "reveal",
+                      cids: ids,
+                      what:
+                        n > 1
+                          ? n + " cartes de sa bibliothèque"
+                          : "une carte de sa bibliothèque",
+                    }),
+                },
+                "Révéler",
+              )
+            : null,
+        );
+      }
+      // déplacement depuis la fenêtre : les cartes gardent l'ordre affiché
+      // (au dessus, la première sélectionnée finit sur le dessus)
+      function viewerMove(v, ids, zone, pos) {
+        ids.forEach((id) => {
+          v.done.add(id);
+          v.sel.delete(id);
+        });
+        if (zone === "battlefield")
+          ids.forEach((id) => S.cards[id] && playCard(S.cards[id]));
+        else
+          moveTo(
+            zone === "library" && pos === "top" ? ids.slice().reverse() : ids,
+            zone,
+            pos,
+          );
       }
       function openCmdDmg(pid) {
         let cur = S.players[pid] ? pid : myId;
