@@ -153,6 +153,22 @@ const CARDS = [
     image_uris: img("bonesplitter"),
   },
   {
+    name: "Obosh, the Preypiercer",
+    mana_cost: "{3}{B/R}{B/R}",
+    cmc: 5,
+    type_line: "Legendary Creature — Horror",
+    oracle_text:
+      "Companion — Your starting deck contains only cards with odd mana values and land cards.\nIf a source you control with an odd mana value would deal damage to a permanent or player, it deals double that damage instead.",
+    keywords: ["Companion"],
+    power: "3",
+    toughness: "5",
+    colors: ["B", "R"],
+    color_identity: ["B", "R"],
+    set: "iko",
+    collector_number: "227",
+    image_uris: img("obosh"),
+  },
+  {
     name: "Atmospheric Greenhouse",
     mana_cost: "{4}{G}",
     cmc: 5,

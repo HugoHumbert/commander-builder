@@ -259,6 +259,7 @@ describe("decks de l'éditeur", () => {
       qty: 2,
       variant: "",
       cmd: false,
+      comp: false,
       foil: false,
       custom: "https://ex.test/s.png",
       custom2: "",
@@ -2908,6 +2909,36 @@ describe("plateaux en grille", () => {
     await t.painted();
     assert.ok(!grid());
     assert.ok(!card("p2-l").classList.contains("sland"));
+  });
+});
+
+describe("compagnon", () => {
+  test("deck de l'éditeur avec compagnon : zone de commandement, puis « payer {3} » le met en main", async () => {
+    const t = await open({
+      editor: editorDeck([
+        { name: JUDITH, cmd: true },
+        { name: "Obosh, the Preypiercer", comp: true },
+        { name: "Mountain", qty: 10 },
+      ]),
+    });
+    await t.host();
+    await t.pickEditorDeck("Rakdos");
+    assert.match(t.$("#modal").textContent, /1 compagnon/);
+    await t.play();
+    const ob = cardsNamed(t, "Obosh, the Preypiercer")[0];
+    assert.equal(ob.zone, "command");
+    assert.equal(ob.comp, true);
+    assert.equal(myZone(t, "library").length + myZone(t, "hand").length, 10);
+    const el = t.$(`.board.me .pile.command .card[data-cid="${ob.id}"]`);
+    assert.ok(el.classList.contains("comp"));
+    t.rightClick(el);
+    t.clickMenu("Payer {3} : mettre le compagnon en main");
+    await t.painted();
+    assert.ok(myZone(t, "hand").includes(ob.id));
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /paie \{3\} : son compagnon Obosh, the Preypiercer rejoint sa main\./,
+    );
   });
 });
 

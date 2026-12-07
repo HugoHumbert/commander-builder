@@ -698,6 +698,11 @@
           0 0 0 1px var(--gold),
           0 2px 6px #000a;
       }
+      .card.comp {
+        box-shadow:
+          0 0 0 1px #7fd6c2,
+          0 2px 6px #000a;
+      }
       /* Foil : reflet irisé par-dessus l'illustration (immobile sur le plateau, animé au survol) */
       .card.foil::before,
       #preview.foil::before {
@@ -3428,6 +3433,8 @@
             anim: null,
             tl: d.tl || "",
             cmd: !!d.cmd,
+            // compagnon : hors du deck, commence dans la zone de commandement
+            comp: !!d.comp && !d.cmd,
             token: !!d.token,
             tapped: false,
             faceDown: false,
@@ -3708,7 +3715,7 @@
             clean(c);
             c.casts = 0;
             c.ctrl = p.id;
-            c.zone = c.cmd ? "command" : "library";
+            c.zone = c.cmd || c.comp ? "command" : "library";
             p.zones[c.zone].push(c.id);
           });
           setLibrary(p, order);
@@ -4945,6 +4952,24 @@
                   p.life +
                   " PV)." +
                   (v >= CMD_LETHAL ? " Mortel !" : ""),
+              );
+              break;
+            }
+            // compagnon : payer {3} pour le mettre en main (rituel, une fois)
+            case "companion": {
+              const c = s.cards[a.cid];
+              if (!c || !c.comp || c.zone !== "command" || c.owner !== a.by)
+                break;
+              const p = s.players[c.owner];
+              if (!p || !doMove(s, c.id, { pid: p.id, zone: "hand" }, null))
+                break;
+              say(
+                s,
+                a,
+                p.name +
+                  " paie {3} : son compagnon " +
+                  cardName(c) +
+                  " rejoint sa main.",
               );
               break;
             }
@@ -6877,6 +6902,7 @@
             (c.faceDown && o.peek && !hidden && !o.face ? " peek" : "") +
             (o.bf && sel.has(c.id) ? " sel" : "") +
             (c.cmd && !hidden ? " cmdr" : "") +
+            (c.comp && !hidden ? " comp" : "") +
             (c.foil && !hidden && !c.faceDown ? " foil" : "") +
             ((fxq.ping.get(c.id) || 0) > Date.now() ? " ping" : ""),
           "data-cid": c.id,
@@ -10231,7 +10257,7 @@
           c.zone !== "exile" ? ["Vers l'exil", mv("exile"), "E"] : null,
           ["Dessus de la bibliothèque", mv("library", "top")],
           ["Dessous de la bibliothèque", mv("library", "bottom"), "B"],
-          c.cmd && c.zone !== "command"
+          (c.cmd || c.comp) && c.zone !== "command"
             ? ["Vers la zone de commandement", mv("command")]
             : null,
         ];
@@ -10395,6 +10421,16 @@
           );
         } else {
           items = [
+            c.comp && c.zone === "command" && c.owner === myId
+              ? { h: "Compagnon" }
+              : null,
+            c.comp && c.zone === "command" && c.owner === myId
+              ? [
+                  "Payer {3} : mettre le compagnon en main",
+                  () => act({ type: "companion", cid: c.id }),
+                ]
+              : null,
+            c.comp && c.zone === "command" ? "-" : null,
             ["Mettre sur le champ de bataille", () => playCard(c)],
             c.zone === "library"
               ? [
@@ -11912,6 +11948,7 @@
             qty: Math.max(1, c.qty | 0 || 1),
             variant: c.variant || "",
             cmd: !!c.cmd,
+            comp: !!c.comp && !c.cmd,
             foil: !!c.foil,
             custom: c.proxyImg || c.custom || c.proxy || c.image || "",
             custom2: c.proxyImg2 || c.custom2 || "",
@@ -11930,13 +11967,15 @@
             };
           } catch (e) {}
         }
-        let cmdSection = false;
+        let cmdSection = false,
+          compSection = false;
         text.split(/\r?\n/).forEach((line) => {
           line = line.trim();
           if (!line || line.slice(0, 2) === "//" || line[0] === "#") return;
           const m = line.match(/^(\d+)x?\s+(.+)$/i);
           if (!m) {
             cmdSection = /^commander|^commandant/i.test(line);
+            compSection = /^companion|^compagnon/i.test(line);
             return;
           }
           let rest = m[2],
@@ -11949,6 +11988,7 @@
             variant = vs[1].trim();
           }
           if (/\[[^\]]*commander[^\]]*\]/i.test(rest)) cmd = true;
+          const comp = compSection || /\[[^\]]*companion[^\]]*\]/i.test(rest);
           rest = rest
             .replace(/\[[^\]]*\]/g, "")
             .replace(/\^[^^]*\^/g, "")
@@ -11960,7 +12000,8 @@
               name: rest,
               qty: parseInt(m[1], 10) || 1,
               variant: variant,
-              cmd: cmd,
+              cmd: cmd && !comp,
+              comp: comp,
               foil: foil,
               custom: "",
             });
@@ -12308,6 +12349,7 @@
           const es = prep.entries,
             total = es.reduce((n, e) => n + e.qty, 0),
             ncmd = es.filter((e) => e.cmd).length,
+            ncomp = es.filter((e) => e.comp).length,
             px = []
               .concat(
                 es.filter((e) => e.custom).map((e) => e.res),
@@ -12323,6 +12365,7 @@
             " cartes · " +
             ncmd +
             " commandant(s) · " +
+            (ncomp ? ncomp + " compagnon · " : "") +
             (px.length - bad.length) +
             " image(s) proxy prête(s)" +
             (bad.length ? " · " + bad.length + " indisponible(s)" : "") +
@@ -12454,7 +12497,8 @@
                   en.qty +
                     "× " +
                     en.name +
-                    (en.found ? "" : " (introuvable sur Scryfall)"),
+                    (en.found ? "" : " (introuvable sur Scryfall)") +
+                    (en.comp ? " (compagnon)" : ""),
                   en.variant
                     ? h("span", { class: "v" }, "  " + en.variant)
                     : null,
@@ -12564,6 +12608,7 @@
                 pt: en.pt,
                 pt2: en.pt2,
                 cmd: en.cmd,
+                comp: !!en.comp && !en.cmd,
                 foil: en.foil,
                 mv: en.mv,
                 mc: en.mc,
@@ -12580,6 +12625,7 @@
               qty: en.qty,
               variant: en.variant,
               cmd: en.cmd,
+              comp: !!en.comp,
               foil: en.foil,
               custom: /^data:/.test(en.custom) ? en.res.key || "" : en.custom,
               custom2: /^data:/.test(en.custom2 || "")
@@ -12619,7 +12665,9 @@
               back: back,
             },
             cards: cards,
-            order: shuffled(cards.filter((c) => !c.cmd).map((c) => c.id)),
+            order: shuffled(
+              cards.filter((c) => !c.cmd && !c.comp).map((c) => c.id),
+            ),
           });
           busy = false;
           closeModal();

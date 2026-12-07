@@ -25,6 +25,7 @@ describe("ajout de cartes", () => {
         variant: "",
         group: "",
         cmd: false,
+        comp: false,
         status: "todo",
         foil: false,
         proxyImg: "",

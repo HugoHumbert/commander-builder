@@ -84,6 +84,7 @@ describe("import", () => {
           variant: "Dame Papillon",
           group: "",
           cmd: true,
+          comp: false,
           status: "done",
           foil: true,
           proxyImg: "file:///C:/Proxys/judith.png",

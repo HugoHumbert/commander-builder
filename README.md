@@ -16,6 +16,7 @@ Le tout tient dans **un seul fichier HTML** — aucune installation, aucun build
 - **Image du proxy** par carte : bouton 🖼, ou **glisser-déposer** une image directement sur la ligne de la carte. Les images de ton ordinateur sont lues dans tes **dossiers de proxys 📁**, sans être envoyées nulle part (voir plus bas). On peut aussi coller un lien web. Miniature + aperçu au survol.
 - **Dos des cartes** du deck : bouton à côté de 📁 dans la barre du deck, même fenêtre que l'image d'un proxy (fichier d'un dossier de proxys ou lien web). Sur la table de jeu, ce dos s'affiche sur ta pioche, tes cartes face cachée et ta main vue par les adversaires.
 - **Commandant** : désigne une carte comme commandant (couronne ♛) ; groupe dédié en tête de liste.
+- **Compagnon** : le bouton ◈ apparaît sur les cartes qui ont la capacité Compagnon ; un seul par deck, hors des 100 cartes (groupe « Compagnon », section `Companion` de l'export texte, catégorie `[Companion]` d'Archidekt). À la table, il commence dans la zone de commandement ; clic droit → « Payer {3} : mettre le compagnon en main ».
 - **Groupement** par **Type**, **Coût** (avec une catégorie _Coût X_ à part), **Couleur**, ou **Custom**.
 - **Groupes personnalisés** : créer / renommer / réordonner / supprimer des groupes, et y **déplacer les cartes** en **glisser-déposer** (ou via un menu par carte).
 - **Groupes repliables** (clic sur l'en-tête) + bouton _tout replier / déplier_.

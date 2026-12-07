@@ -579,6 +579,10 @@
         color: var(--gold);
         text-shadow: 0 0 8px rgba(201, 162, 75, 0.5);
       }
+      .crown.comp.on {
+        color: #7fd6c2;
+        text-shadow: 0 0 8px rgba(127, 214, 194, 0.5);
+      }
       .nm {
         font-weight: 500;
         overflow: hidden;
@@ -1495,6 +1499,7 @@
           variantPh: "nom variante…",
           noGroup: "— sans groupe —",
           Commander: "Commandant",
+          Companion: "Compagnon",
           Creature: "Créatures",
           Planeswalker: "Planeswalkers",
           Instant: "Éphémères",
@@ -1554,11 +1559,14 @@
           legTotal: (n) => `Le deck compte ${n} cartes (attendu : 100).`,
           legNoCmd:
             "Aucun commandant désigné (clique la couronne ♛ sur une carte).",
+          legComp: "Un seul compagnon, en un exemplaire.",
           legDup: (n, c, m) => `« ${n} » : ${c} exemplaires (max ${m}).`,
           legColor: (n) =>
             `« ${n} » : hors de l'identité de couleur du commandant.`,
           legOk: "Aucun problème détecté. 🐺",
           markCmd: "Désigner comme commandant",
+          markComp:
+            "Désigner comme compagnon (hors des 100 cartes, commence dans la zone de commandement)",
           stTodo: "Proxy : à faire",
           stWip: "Proxy : en cours",
           stDone: "Proxy : fait",
@@ -1665,6 +1673,7 @@
           variantPh: "variant name…",
           noGroup: "— no group —",
           Commander: "Commander",
+          Companion: "Companion",
           Creature: "Creatures",
           Planeswalker: "Planeswalkers",
           Instant: "Instants",
@@ -1722,10 +1731,13 @@
           issuesN: (n) => `${n} issue${n > 1 ? "s" : ""}`,
           legTotal: (n) => `Deck has ${n} cards (expected: 100).`,
           legNoCmd: "No commander set (click the ♛ crown on a card).",
+          legComp: "Only one companion, as a single copy.",
           legDup: (n, c, m) => `“${n}”: ${c} copies (max ${m}).`,
           legColor: (n) => `“${n}”: outside the commander's color identity.`,
           legOk: "No issues found. 🐺",
           markCmd: "Set as commander",
+          markComp:
+            "Set as companion (outside the 100 cards, starts in the command zone)",
           stTodo: "Proxy: to do",
           stWip: "Proxy: in progress",
           stDone: "Proxy: done",
@@ -2167,8 +2179,11 @@
               ? "g:" + it.group.trim()
               : it.cmd
                 ? "Commander"
-                : "__none";
+                : it.comp
+                  ? "Companion"
+                  : "__none";
           else if (it.cmd) key = "Commander";
+          else if (it.comp) key = "Companion";
           else if (!c) key = "__load";
           else if (groupBy === "type") key = primType(c);
           else if (groupBy === "cmc")
@@ -2186,6 +2201,7 @@
         let keys = Object.keys(g);
         function rank(k) {
           if (k === "Commander") return -1000;
+          if (k === "Companion") return -999;
           if (groupBy === "type") {
             const o = [
               "Creature",
@@ -2237,6 +2253,7 @@
           });
         const label = (k) => {
           if (k === "Commander") return t("Commander");
+          if (k === "Companion") return t("Companion");
           if (k === "__load") return t("loading");
           if (k === "__lands" || k === "Lands") return t("Lands");
           if (k === "__X") return t("costX");
@@ -2344,7 +2361,7 @@
         }
         r.innerHTML = `<span class="qty"><button>−</button><span class="n">${it.qty}</span><button>+</button></span>
     <span class="mana">${c ? renderMana(manaOf(c)) : ""}</span>
-    <span class="cname"><button class="crown ${it.cmd ? "on" : ""}" title="${esc(t("markCmd"))}">♛</button><span class="nm ${off ? "bad" : ""}" data-has="${image ? 1 : 0}">${esc(displayName(it))}${dfc}</span></span>
+    <span class="cname"><button class="crown ${it.cmd ? "on" : ""}" title="${esc(t("markCmd"))}">♛</button>${it.comp || isCompanion(c) ? `<button class="crown comp ${it.comp ? "on" : ""}" title="${esc(t("markComp"))}">◈</button>` : ""}<span class="nm ${off ? "bad" : ""}" data-has="${image ? 1 : 0}">${esc(displayName(it))}${dfc}</span></span>
     <span class="vwrap"><input value="${escAttr(it.variant || "")}" placeholder="${esc(t("variantPh"))}">${groupSel}</span>
     <button class="rm">✕</button>
     <button class="stbox ${it.status || "todo"}" title="${esc(statusTip(it.status || "todo"))}"></button>
@@ -2379,9 +2396,22 @@
         r.querySelector(".crown").onclick = (e) => {
           e.stopPropagation();
           it.cmd = !it.cmd;
+          if (it.cmd) it.comp = false;
           render();
           saveAll();
         };
+        const compB = r.querySelector(".crown.comp");
+        if (compB)
+          compB.onclick = (e) => {
+            e.stopPropagation();
+            // un seul compagnon par deck
+            const on = !it.comp;
+            active().cards.forEach((x) => (x.comp = false));
+            it.comp = on;
+            if (on) it.cmd = false;
+            render();
+            saveAll();
+          };
         const inp = r.querySelector(".vwrap input");
         inp.oninput = () => {
           it.variant = inp.value;
@@ -2472,14 +2502,25 @@
         decks.forEach((d) => {
           const o = document.createElement("option");
           o.value = d.id;
-          o.textContent = `${d.name}  (${d.cards.reduce((s, c) => s + c.qty, 0)})`;
+          o.textContent = `${d.name}  (${deckTotal(d)})`;
           sel.appendChild(o);
         });
         sel.value = activeId;
       }
+      // nombre de cartes du deck : le compagnon est hors des 100 cartes
+      function deckTotal(d) {
+        return d.cards.reduce((s, i) => s + (i.comp ? 0 : i.qty), 0);
+      }
+      function isCompanion(c) {
+        return (
+          !!c &&
+          ((c.keywords || []).includes("Companion") ||
+            /^Companion —/m.test(c.oracle_text || ""))
+        );
+      }
       function updateStats() {
         const d = active();
-        const total = d.cards.reduce((s, i) => s + i.qty, 0);
+        const total = deckTotal(d);
         const cEl = $("#count");
         cEl.textContent = `${total} / 100`;
         cEl.className = "count" + (total !== 100 ? " bad" : "");
@@ -2531,10 +2572,13 @@
       function legalityIssues() {
         const d = active();
         const issues = [];
-        const total = d.cards.reduce((s, i) => s + i.qty, 0);
+        const total = deckTotal(d);
         if (total !== 100) issues.push(t("legTotal")(total));
         const cmds = d.cards.filter((i) => i.cmd);
         if (!cmds.length) issues.push(t("legNoCmd"));
+        const comps = d.cards.filter((i) => i.comp);
+        if (comps.length > 1 || comps.some((i) => i.qty > 1))
+          issues.push(t("legComp"));
         const ident = commanderIdentity();
         for (const it of d.cards) {
           const c = cardOf(it.name);
@@ -2737,6 +2781,7 @@
             variant: "",
             group: "",
             cmd: false,
+            comp: false,
             status: "todo",
             foil: false,
             proxyImg: "",
@@ -3179,14 +3224,18 @@
       function exportPlain() {
         const d = active();
         const cmd = d.cards.filter((i) => i.cmd),
-          rest = d.cards.filter((i) => !i.cmd);
+          comp = d.cards.filter((i) => i.comp && !i.cmd),
+          rest = d.cards.filter((i) => !i.cmd && !i.comp);
         let out = "";
-        if (cmd.length) {
+        if (cmd.length)
           out +=
-            "Commander\n" +
-            cmd.map((i) => `${i.qty} ${i.name}`).join("\n") +
-            "\n\nDeck\n";
-        }
+            "Commander\n" + cmd.map((i) => `${i.qty} ${i.name}`).join("\n");
+        if (comp.length)
+          out +=
+            (out ? "\n\n" : "") +
+            "Companion\n" +
+            comp.map((i) => `${i.qty} ${i.name}`).join("\n");
+        if (out) out += "\n\nDeck\n";
         out += rest.map((i) => `${i.qty} ${i.name}`).join("\n");
         return out;
       }
@@ -3220,11 +3269,13 @@
               s += ` (${String(c.set).toUpperCase()}) ${c.collector_number}`;
             const cat = it.cmd
               ? "Commander"
-              : c
-                ? primType(c) === "Other"
-                  ? "Deck"
-                  : primType(c)
-                : "Deck";
+              : it.comp
+                ? "Companion"
+                : c
+                  ? primType(c) === "Other"
+                    ? "Deck"
+                    : primType(c)
+                  : "Deck";
             if (it.foil) s += " *F*";
             return s + ` [${cat}]`;
           })
@@ -3260,6 +3311,7 @@
               variant: x.variant || "",
               group: x.group || "",
               cmd: !!x.cmd,
+              comp: !!x.comp,
               status: x.status || "todo",
               foil: !!x.foil,
               proxyImg: x.proxyImg || "",
@@ -3270,12 +3322,19 @@
             return;
           }
         } else {
-          let inCmd = false;
+          let inCmd = false,
+            inComp = false;
           for (const ln of txt.split("\n")) {
             let raw = ln.trim();
             if (!raw || raw.startsWith("//") || raw.startsWith("#")) continue;
             if (/^commander\b/i.test(raw)) {
               inCmd = true;
+              inComp = false;
+              continue;
+            }
+            if (/^(companion|compagnon)\b/i.test(raw)) {
+              inComp = true;
+              inCmd = false;
               continue;
             }
             if (
@@ -3284,6 +3343,7 @@
               )
             ) {
               inCmd = false;
+              inComp = false;
               continue;
             }
             let variant = "";
@@ -3294,6 +3354,7 @@
             }
             let isCmd = inCmd;
             if (/\[commander(\{[^}]*\})?\]/i.test(raw)) isCmd = true; // catégorie Archidekt
+            const isComp = inComp || /\[companion(\{[^}]*\})?\]/i.test(raw);
             const isFoil = /\*f\*|\*foil\*/i.test(raw); // marqueur foil
             raw = raw
               .replace(/\[[^\]]*\]/g, "")
@@ -3319,7 +3380,8 @@
               qty,
               variant,
               group: "",
-              cmd: isCmd,
+              cmd: isCmd && !isComp,
+              comp: isComp,
               status: "todo",
               foil: isFoil,
               proxyImg: "",
@@ -4149,6 +4211,7 @@
           delete d.proxyDir; // ancien « dossier des proxys » par deck, remplacé par lib
           d.cards.forEach((c) => {
             if (c.cmd === undefined) c.cmd = false;
+            if (c.comp === undefined) c.comp = false;
             if (c.group === undefined) c.group = "";
             if (c.status === undefined) c.status = "todo";
             if (c.foil === undefined) c.foil = false;

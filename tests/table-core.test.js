@@ -228,6 +228,60 @@ describe("défaite", () => {
   });
 });
 
+describe("compagnon", () => {
+  function withComp() {
+    const s = Core.newState();
+    const cards = [
+      { id: "cmd", name: "Chef", cmd: true },
+      { id: "comp", name: "Obosh", comp: true },
+      ...Array.from({ length: 10 }, (_, k) => ({ id: "c" + k, name: "C" })),
+    ];
+    act(s, "p1", {
+      type: "join",
+      player: { id: "p1", name: "Alice", deck: "D" },
+      cards,
+      // même si l'auteur l'a mis dans l'ordre, le compagnon n'est pas dans la bibliothèque
+      order: cards.filter((c) => !c.cmd).map((c) => c.id),
+    });
+    act(s, "p2", {
+      type: "join",
+      player: { id: "p2", name: "Bob", deck: "D" },
+      cards: [{ id: "b1", name: "B" }],
+      order: ["b1"],
+    });
+    return s;
+  }
+
+  test("commence dans la zone de commandement, hors de la bibliothèque et de la main", () => {
+    const s = withComp(),
+      p = s.players.p1;
+    assert.deepEqual(p.zones.command, ["cmd", "comp"]);
+    assert.ok(!p.zones.library.includes("comp"));
+    assert.ok(!p.zones.hand.includes("comp"));
+    assert.equal(p.zones.hand.length + p.zones.library.length, 10);
+    assert.equal(s.cards.comp.cmd, false, "pas un commandant");
+  });
+
+  test("payer {3} : en main, une seule fois, par son propriétaire ; nouvelle partie : de retour", () => {
+    const s = withComp();
+    act(s, "p2", { type: "companion", cid: "comp" });
+    assert.equal(s.cards.comp.zone, "command", "pas l'adversaire");
+    act(s, "p1", { type: "companion", cid: "cmd" });
+    assert.equal(s.cards.cmd.zone, "command", "pas le commandant");
+    act(s, "p1", { type: "companion", cid: "comp" });
+    assert.equal(s.cards.comp.zone, "hand");
+    assert.equal(
+      lastLog(s),
+      "Alice paie {3} : son compagnon Obosh rejoint sa main.",
+    );
+    const n = s.log.length;
+    act(s, "p1", { type: "companion", cid: "comp" });
+    assert.equal(s.log.length, n, "déjà en main");
+    act(s, "p1", { type: "newGame", orders: {}, first: "p1" });
+    assert.equal(s.cards.comp.zone, "command");
+  });
+});
+
 describe("règles Commander", () => {
   test("les blessures de commandant sont comptées par commandant et retirent autant de PV", () => {
     const s = table(3);
