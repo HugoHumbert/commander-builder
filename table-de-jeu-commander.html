@@ -11423,18 +11423,6 @@
           )
             return;
           shown.push(id);
-          const mv = (zone, pos, t, tip) =>
-            zone === v.zone && !pos
-              ? null
-              : h(
-                  "button",
-                  {
-                    title: tip,
-                    "data-to": zone + (pos ? ":" + pos : ""),
-                    onclick: () => viewerMove(v, [c.id], zone, pos),
-                  },
-                  t,
-                );
           g.append(
             h(
               "div",
@@ -11458,38 +11446,6 @@
                 { title: c.name + (c.tl ? " — " + c.tl : "") },
                 c.name,
               ),
-              mine
-                ? h(
-                    "div",
-                    { class: "acts" },
-                    mv("hand", null, "Main", "Vers la main"),
-                    mv(
-                      "battlefield",
-                      null,
-                      "Champ",
-                      "Vers le champ de bataille",
-                    ),
-                    mv("graveyard", null, "Cim.", "Vers le cimetière"),
-                    mv("exile", null, "Exil", "Vers l'exil"),
-                    mv("library", "top", "↑", "Dessus de la bibliothèque"),
-                    mv("library", "bottom", "↓", "Dessous de la bibliothèque"),
-                    v.zone === "library"
-                      ? h(
-                          "button",
-                          {
-                            title: "Révéler à la table",
-                            onclick: () =>
-                              act({
-                                type: "reveal",
-                                cids: [c.id],
-                                what: "une carte de sa bibliothèque",
-                              }),
-                          },
-                          "👁",
-                        )
-                      : null,
-                  )
-                : null,
             ),
           );
         });
