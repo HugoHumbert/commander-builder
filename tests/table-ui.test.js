@@ -1877,6 +1877,36 @@ describe("menus du clic droit", () => {
     assert.equal(myZone(t, "library")[0], lib[0]);
   });
 
+  test("régression : X cartes du dessus, le clic droit sur une carte agit comme la barre de la fenêtre", async () => {
+    const { t } = await seated();
+    const lib = myZone(t, "library");
+    t.run("openViewer({ pid: myId, zone: 'library', n: 3 })");
+    await t.painted();
+    const shown = () => t.$$("#vgrid .cell .card").map((e) => e.dataset.cid);
+    const menuOn = (id, label) => {
+      t.rightClick(t.$(`#vgrid [data-vcid="${id}"] .card`));
+      t.clickMenu(label);
+    };
+    // dessus : la carte (déjà la première) est traitée et quitte la fenêtre
+    menuOn(lib[0], "Dessus de la bibliothèque");
+    await t.painted();
+    assert.deepEqual(shown(), [lib[1], lib[2]]);
+    assert.equal(myZone(t, "library")[0], lib[0]);
+    // dessous
+    menuOn(lib[2], "Dessous de la bibliothèque");
+    await t.painted();
+    assert.deepEqual(shown(), [lib[1]]);
+    assert.equal(myZone(t, "library").slice(-1)[0], lib[2]);
+    // champ de bataille : comme le bouton « Champ » ; la fenêtre se ferme, tout est traité
+    menuOn(lib[1], "Mettre sur le champ de bataille");
+    await t.painted();
+    assert.equal(
+      t.run(`S.cards[${JSON.stringify(lib[1])}].zone`),
+      "battlefield",
+    );
+    assert.equal(t.$("#modal").style.display, "none");
+  });
+
   test("fenêtre de cartes : sélectionner plusieurs cartes puis agir sur la sélection", async () => {
     const { t } = await seated();
     const lib = myZone(t, "library");
@@ -3218,13 +3248,19 @@ describe("plateaux en grille", () => {
     const { t } = await seated();
     const me = t.run("myId");
     for (const id of ["p2", "p3", "p4"]) await seat(t, id);
-    t.rightClick(t.$(`[data-head="${me}"]`));
-    assert.ok(!t.menu().includes("Mode Étoile (5 joueurs en pentagone)"));
-    t.$("body").click();
+    // dans les réglages, partie : grisé tant qu'on n'est pas 5
+    t.$("#bset").click();
+    assert.ok(t.$("#bstar").disabled);
+    assert.match(
+      t.$("#starhint").textContent,
+      /exactement 5 joueurs \(4 à table\)/,
+    );
     await seat(t, "p5");
-    t.rightClick(t.$(`[data-head="${me}"]`));
-    t.clickMenu("Mode Étoile (5 joueurs en pentagone)");
+    assert.ok(!t.$("#bstar").disabled);
+    t.$("#bstar").click();
     await t.painted();
+    assert.ok(t.$("#bstar").checked);
+    assert.ok(!t.$("#setp").hidden, "le panneau reste ouvert");
     assert.match(
       t.run("S.log[S.log.length - 1].m"),
       /active le mode Étoile.*Alice → P3 et P4/,
@@ -3254,6 +3290,45 @@ describe("plateaux en grille", () => {
     await t.act({ type: "concede", pid: "p4", v: true });
     assert.equal(t.run("S.over.winner"), me);
     assert.match(t.$("#over").textContent, /Ses deux ennemis sont éliminés/);
+  });
+
+  test("mélanger l'ordre des joueurs : depuis les réglages, et en relançant la partie", async () => {
+    const { t } = await seated();
+    t.$("#bset").click();
+    assert.ok(t.$("#bseats").disabled, "seul à table");
+    for (const id of ["p2", "p3", "p4"]) await seat(t, id);
+    assert.ok(!t.$("#bseats").disabled);
+    const before = t.run("S.order");
+    t.$("#bseats").click();
+    await t.painted();
+    const after = t.run("S.order");
+    assert.notDeepEqual(after, before, "un autre ordre");
+    assert.deepEqual(
+      [...after].sort(),
+      [...before].sort(),
+      "les mêmes joueurs",
+    );
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /mélange l'ordre des joueurs/,
+    );
+    // en cours de partie : confirmation d'abord
+    t.run("S.turnNo = 3");
+    t.$("#bseats").click();
+    await t.painted();
+    assert.ok(t.run("!!$('#ask')._done"), "confirmation demandée");
+    assert.deepEqual(t.run("S.order"), after);
+    t.$("#askok").click();
+    await t.painted();
+    assert.notDeepEqual(t.run("S.order"), after);
+    // fin de partie : « Nouvelle partie, ordre mélangé »
+    await t.act({ type: "endGame", winner: t.run("myId") });
+    const o = t.run("S.order");
+    t.$("#onewshuf").click();
+    await t.painted();
+    assert.notDeepEqual(t.run("S.order"), o);
+    assert.equal(t.run("S.over"), null);
+    assert.equal(t.run("S.turnNo"), 1);
   });
 
   test("régression : en grille, les cartes ont la même taille sur tous les plateaux (celle du plus petit)", async () => {

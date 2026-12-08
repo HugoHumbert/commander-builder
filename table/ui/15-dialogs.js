@@ -139,12 +139,19 @@ function openViewer(v) {
     {
       fill: () => fillViewer(v),
       onClose: () => {
+        if (curView === v) curView = null;
         if (v.search && v.shuffle && me())
           act({ type: "shuffle", pid: myId, order: libOrder() });
       },
     },
   );
+  curView = v;
   if (mine && !v.n && $("#vfilter")) $("#vfilter").focus();
+}
+// fenêtre de cartes ouverte : le menu d'une de ses cartes passe par viewerMove, comme sa barre
+let curView = null;
+function viewOf(el) {
+  return curView && el.closest("#vgrid [data-vcid]") ? curView : null;
 }
 function fillViewer(v) {
   const g = $("#vgrid");

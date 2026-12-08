@@ -2393,6 +2393,44 @@ button.primary {
   padding: 1px 9px;
   font-size: 12px;
 }
+/* réglages de la partie (communs à toute la table) */
+#setp .ssec {
+  margin: 6px 0 0;
+  padding: 10px 6px 2px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--gold);
+}
+#setp .ssec small {
+  font-weight: 400;
+  color: var(--mute);
+}
+#top #setp .sbtn {
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  text-align: left;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  padding: 7px 6px;
+}
+#setp .sico {
+  width: 13px;
+  margin-top: 1px;
+  font-size: 12px;
+  text-align: center;
+}
+#top #setp .sbtn:hover:not(:disabled) {
+  background: #ffffff0a;
+}
+#setp .srow:has(:disabled),
+#setp .sbtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 #setp .pipe {
   margin-top: 4px;
   border-top: 1px solid var(--line);

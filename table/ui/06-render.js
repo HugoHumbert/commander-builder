@@ -883,6 +883,7 @@ function paint() {
   animate(before);
   lifeFloats();
   placeCursors();
+  syncGameSet();
   fxq.shuf.clear();
   fxq.pop.clear();
   prev.clear();
@@ -970,6 +971,20 @@ function paintOver() {
             { class: "primary", id: "onew", onclick: newGame },
             "Nouvelle partie",
           ),
+          S.order.length > 1
+            ? h(
+                "button",
+                {
+                  id: "onewshuf",
+                  title: "Nouvelle partie avec un nouvel ordre des joueurs",
+                  onclick: () => {
+                    act({ type: "seats", order: seatsOrder() });
+                    newGame();
+                  },
+                },
+                "🔀 Nouvelle partie, ordre mélangé",
+              )
+            : null,
           h(
             "button",
             {

@@ -198,7 +198,8 @@ function grpItems(c, gIds) {
     );
   return out;
 }
-function openCardMenu(c, x, y) {
+// view : la fenêtre de cartes d'où vient la carte (ses déplacements passent par viewerMove)
+function openCardMenu(c, x, y, view) {
   const m = me(),
     others = S.order.filter((id) => id !== myId);
   if (c.ctrl !== myId) {
@@ -297,7 +298,8 @@ function openCardMenu(c, x, y) {
     );
     return;
   }
-  const mv = (zone, pos) => () => moveTo([c.id], zone, pos);
+  const mv = (zone, pos) => () =>
+    view ? viewerMove(view, [c.id], zone, pos) : moveTo([c.id], zone, pos);
   const moves = [
     c.zone !== "hand" ? ["Vers la main", mv("hand"), "H"] : null,
     c.zone !== "graveyard"
@@ -477,7 +479,10 @@ function openCardMenu(c, x, y) {
           ]
         : null,
       c.comp && c.zone === "command" ? "-" : null,
-      ["Mettre sur le champ de bataille", () => playCard(c)],
+      [
+        "Mettre sur le champ de bataille",
+        view ? mv("battlefield") : () => playCard(c),
+      ],
       c.zone === "library"
         ? [
             "Révéler à la table",
@@ -968,15 +973,6 @@ function openPlayerMenu(pid, x, y) {
             () => act({ type: "concede", pid: myId, v: !p.out }),
           ]
         : null,
-      S.order.length === 5 || S.star ? "-" : null,
-      S.order.length === 5 || S.star
-        ? [
-            S.star
-              ? "Désactiver le mode Étoile"
-              : "Mode Étoile (5 joueurs en pentagone)",
-            () => act({ type: "star", on: !S.star }),
-          ]
-        : null,
       !mine && isHost ? "-" : null,
       !mine && isHost
         ? [
@@ -1029,7 +1025,7 @@ function ctx(t, x, y) {
     openPileMenu(pz[0], pz[1], x, y);
   else if (cardE) {
     const c = S.cards[cardE.dataset.cid];
-    if (c) openCardMenu(c, x, y);
+    if (c) openCardMenu(c, x, y, viewOf(cardE));
   } else if (pile) openHandMenu(x, y);
   else if (head) openPlayerMenu(head.dataset.head, x, y);
   else if (bf && bf.dataset.bf === myId)

@@ -310,6 +310,30 @@ describe("mode Étoile", () => {
     assert.equal(s.star, null);
   });
 
+  test("mélanger l'ordre des joueurs : mêmes joueurs, nouvel ordre, pentagone suivi", () => {
+    const s = table(5);
+    act(s, "p1", { type: "star", on: true });
+    const n = s.log.length;
+    // refusé : joueur absent, doublon, joueur en moins
+    for (const order of [
+      ["p1", "p2", "p3", "p4", "p9"],
+      ["p1", "p1", "p3", "p4", "p5"],
+      ["p1", "p2", "p3", "p4"],
+    ]) {
+      act(s, "p1", { type: "seats", order });
+      assert.deepEqual(s.order, ["p1", "p2", "p3", "p4", "p5"]);
+    }
+    assert.equal(s.log.length, n);
+    act(s, "p2", { type: "seats", order: ["p3", "p1", "p5", "p2", "p4"] });
+    assert.deepEqual(s.order, ["p3", "p1", "p5", "p2", "p4"]);
+    assert.deepEqual(s.star.seats, s.order);
+    assert.deepEqual(Core.starFoes(s, "p1"), ["p2", "p4"]);
+    assert.match(
+      lastLog(s),
+      /mélange l'ordre des joueurs : Joueur 3 → Joueur 1 → Joueur 5 → Joueur 2 → Joueur 4\. Mode Étoile/,
+    );
+  });
+
   test("un joueur qui quitte la table désactive le mode Étoile", () => {
     const s = table(5);
     act(s, "p1", { type: "star", on: true });

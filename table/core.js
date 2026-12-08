@@ -1787,6 +1787,30 @@ const Core = (function () {
         );
         break;
       }
+      case "seats": {
+        // nouvel ordre des tours (et des places) : les mêmes joueurs, une seule fois chacun
+        const o = Array.isArray(a.order) ? a.order : [];
+        if (
+          o.length !== s.order.length ||
+          new Set(o).size !== o.length ||
+          o.some((id) => s.order.indexOf(id) < 0)
+        )
+          break;
+        s.order = o.slice();
+        if (s.star) s.star.seats = o.slice();
+        say(
+          s,
+          a,
+          who +
+            " mélange l'ordre des joueurs : " +
+            o.map((id) => s.players[id].name).join(" → ") +
+            "." +
+            (s.star
+              ? " Mode Étoile : nouveaux voisins, nouveaux ennemis."
+              : ""),
+        );
+        break;
+      }
       case "tax": {
         const c = s.cards[a.cid];
         if (!c || !c.cmd) break;

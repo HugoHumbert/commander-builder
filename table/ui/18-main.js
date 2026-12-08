@@ -95,7 +95,45 @@ function setPanel(open) {
   p.style.top = r.bottom + 6 + "px";
   p.style.right = Math.max(8, innerWidth - r.right) + "px";
 }
-$("#bset").onclick = () => setPanel($("#setp").hidden);
+$("#bset").onclick = () => {
+  syncGameSet();
+  setPanel($("#setp").hidden);
+};
+// Réglages de la partie (communs à la table), resynchronisés à chaque rendu
+function syncGameSet() {
+  const n = S.order.length,
+    st = $("#bstar");
+  st.checked = !!S.star;
+  st.disabled = !S.star && n !== 5;
+  $("#starhint").textContent = S.star
+    ? "Chacun affronte les deux joueurs qui ne sont pas ses voisins"
+    : n === 5
+      ? "5 joueurs en pentagone : chacun affronte ses deux non-voisins"
+      : "Il faut exactement 5 joueurs (" + n + " à table)";
+  $("#bseats").disabled = n < 2;
+}
+$("#bstar").onchange = (e) => act({ type: "star", on: e.target.checked });
+// nouvel ordre tiré au sort, différent de l'actuel ; confirmation en cours de partie
+function seatsOrder() {
+  let o = S.order.slice();
+  for (let i = 0; i < 20 && o.join() === S.order.join(); i++)
+    o = shuffled(S.order.slice());
+  return o;
+}
+async function shuffleSeats() {
+  if (S.order.length < 2) return;
+  if (
+    S.turnNo > 1 &&
+    !S.over &&
+    !(await confirmBox(
+      "La partie est en cours : changer l'ordre des tours maintenant ?",
+      "Mélanger",
+    ))
+  )
+    return;
+  act({ type: "seats", order: seatsOrder() });
+}
+$("#bseats").onclick = shuffleSeats;
 // un clic ailleurs ou Échap referme le panneau (un réglage, non)
 document.addEventListener("pointerdown", (e) => {
   if ($("#setp").hidden || !e.target.closest) return;
