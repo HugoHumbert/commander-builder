@@ -52,6 +52,7 @@ document.addEventListener("keydown", (e) => {
   else if (k === "a") startAttack();
   else if (k === "s") act({ type: "shuffle", pid: myId, order: libOrder() });
   else if (k === "n") passTurn();
+  else if (k === "o") arrange(arrMode);
   else if (k === "?") openHelp();
   else if (k === "p") {
     const t = targets(true);
@@ -105,6 +106,10 @@ function openHelp() {
     ],
     ["S", "Mélanger ma bibliothèque"],
     ["N", "Tour suivant"],
+    [
+      "O",
+      "Ranger mes cartes (mode choisi avec la flèche ▾ du bouton de rangement)",
+    ],
     ["T", "Engager la carte survolée / la sélection"],
     ["F", "Retourner face cachée"],
     ["R", "Transformer une carte double face"],

@@ -510,14 +510,28 @@ function boardEl(p, mine) {
     stTags,
     mine && me()
       ? h(
-          "button",
-          {
-            class: "more arrange",
-            "data-arrange": p.id,
-            title: "Ranger mes cartes (par type, ou en gardant ma disposition)",
-            "aria-label": "Ranger mes cartes",
-          },
-          ico("arrange"),
+          "span",
+          { class: "arrbtn" },
+          h(
+            "button",
+            {
+              class: "more arrange",
+              "data-arrange": p.id,
+              title: "Ranger mes cartes " + ARR_MODES[arrMode] + " (O)",
+              "aria-label": "Ranger mes cartes " + ARR_MODES[arrMode],
+            },
+            ico("arrange"),
+          ),
+          h(
+            "button",
+            {
+              class: "more arrmode",
+              "data-arrmode": p.id,
+              title: "Changer le mode de rangement",
+              "aria-label": "Changer le mode de rangement",
+            },
+            "▾",
+          ),
         )
       : null,
     pzoom[p.id]

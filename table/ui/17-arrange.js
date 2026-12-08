@@ -222,20 +222,37 @@ function arrange(mode) {
     items: us.map((u) => ({ cid: u.id, x: pos[u.id].x, y: pos[u.id].y })),
   });
 }
-const arrItems = (long) => [
+// Mode retenu (clé cmdtable-arrange) : le bouton et la touche O rangent directement ainsi ;
+// la flèche du bouton (ou le menu du champ de bataille) en change, et range aussitôt.
+let arrMode = store("cmdtable-arrange") === "keep" ? "keep" : "type";
+const ARR_MODES = {
+  type: "par type",
+  keep: "en gardant ma disposition",
+};
+function arrangeAs(mode) {
+  arrMode = mode === "keep" ? "keep" : "type";
+  store("cmdtable-arrange", arrMode);
+  arrange(arrMode);
+  render();
+}
+const arrItems = (long) =>
   [
-    long
-      ? "Ranger par type (créatures, autres permanents, terrains)"
-      : "Par type : créatures, autres permanents, terrains",
-    () => arrange("type"),
-  ],
-  [
-    long
-      ? "Ranger en gardant ma disposition"
-      : "Garder ma disposition, en plus propre",
-    () => arrange("keep"),
-  ],
-];
+    [
+      "type",
+      long
+        ? "Ranger par type (créatures, autres permanents, terrains)"
+        : "Par type : créatures, autres permanents, terrains",
+    ],
+    [
+      "keep",
+      long
+        ? "Ranger en gardant ma disposition"
+        : "Garder ma disposition, en plus propre",
+    ],
+  ].map(([m, label]) => [
+    (m === arrMode ? "✓ " : "") + label,
+    () => arrangeAs(m),
+  ]);
 function openArrangeMenu(x, y) {
-  showMenu([{ h: "Ranger mes cartes" }, ...arrItems(false)], x, y);
+  showMenu([{ h: "Mode de rangement" }, ...arrItems(false)], x, y);
 }

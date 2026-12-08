@@ -385,9 +385,13 @@ document.addEventListener("click", (e) => {
     hurry(hb.dataset.hurry);
     return;
   }
-  const arb = t.closest("[data-arrange]");
-  if (arb) {
-    const r = arb.getBoundingClientRect();
+  if (t.closest("[data-arrange]")) {
+    arrange(arrMode);
+    return;
+  }
+  const amb = t.closest("[data-arrmode]");
+  if (amb) {
+    const r = amb.parentNode.getBoundingClientRect();
     openArrangeMenu(r.left, r.bottom + 2);
     return;
   }

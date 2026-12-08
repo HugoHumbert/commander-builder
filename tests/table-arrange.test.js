@@ -169,25 +169,60 @@ describe("ranger mes cartes", () => {
     }
   });
 
-  test("bouton de l'en-tête et menu du champ de bataille : les deux choix", async () => {
-    const { t, me } = await table();
-    const b = t.$(`.board.me [data-arrange]`);
+  test("le bouton range selon le dernier mode choisi ; la flèche change de mode", async () => {
+    const { t, me, ids, put } = await table();
+    const rats = ids("Relentless Rats"),
+      [land] = ids("Mountain");
+    await put(rats[0], 50, 10);
+    await put(land, 10, 12);
+    const y = (id) => t.run(`S.cards[${JSON.stringify(id)}].y`);
+    const b = t.$(".board.me [data-arrange]");
     assert.ok(b, "bouton Ranger dans l'en-tête de mon plateau");
+    assert.match(b.title, /par type/i);
+    // par défaut : par type, directement, sans menu
     b.click();
-    const labels = t.$$("#menu button").map((e) => e.textContent);
+    await t.painted();
+    assert.notEqual(t.$("#menu").style.display, "block");
+    assert.ok(y(land) > 50, "terrain envoyé en bas");
+    // la flèche ouvre le choix, le mode courant est coché
+    t.$(".board.me [data-arrmode]").click();
+    const labels = () => t.$$("#menu button").map((x) => x.textContent);
     assert.ok(
-      labels.some((l) => /Par type/.test(l)),
-      labels.join(" | "),
+      labels().some((l) => /✓.*Par type/.test(l)),
+      labels().join(" | "),
     );
-    assert.ok(labels.some((l) => /Garder ma disposition/.test(l)));
-    t.run("closeMenu()");
+    const keep = t
+      .$$("#menu button")
+      .find((x) => /Garder ma disposition/.test(x.textContent));
+    // choisir un mode range tout de suite et le retient
+    await put(land, 10, 12);
+    keep.click();
+    await t.painted();
+    assert.ok(y(land) < 30, "rangée gardée en haut");
+    assert.equal(t.run("store('cmdtable-arrange')"), "keep");
+    assert.match(t.$(".board.me [data-arrange]").title, /disposition/i);
+    // le bouton (et la touche O) reprennent ce mode
+    await put(land, 12, 14);
+    t.$(".board.me [data-arrange]").click();
+    await t.painted();
+    assert.ok(y(land) < 30);
+    await put(land, 14, 16);
+    t.run(
+      'document.dispatchEvent(new KeyboardEvent("keydown", { key: "o", bubbles: true }))',
+    );
+    await t.painted();
+    assert.ok(y(land) < 30);
+    // menu du champ de bataille : les deux modes, qui deviennent aussi le mode retenu
     t.rightClick(t.$(`.bf[data-bf="${me}"]`));
-    const l2 = t.$$("#menu button").map((e) => e.textContent);
-    assert.ok(
-      l2.some((l) => /Ranger par type/.test(l)),
-      l2.join(" | "),
-    );
-    // pas de bouton sur le plateau d'un autre (et rien à ranger tant qu'il est vide)
+    const typ = t
+      .$$("#menu button")
+      .find((x) => /Ranger par type/.test(x.textContent));
+    assert.ok(typ, labels().join(" | "));
+    typ.click();
+    await t.painted();
+    assert.equal(t.run("store('cmdtable-arrange')"), "type");
+    assert.ok(y(land) > 50);
+    // pas de bouton sur le plateau d'un autre
     assert.equal(t.$$("[data-arrange]").length, 1);
   });
 });

@@ -2308,6 +2308,22 @@ button.primary {
   justify-content: center;
   padding: 5px 0;
 }
+/* bouton de rangement : l'icône range, la flèche choisit le mode */
+.arrbtn {
+  display: inline-flex;
+}
+.arrbtn .arrange {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.arrbtn .arrmode {
+  min-width: 0;
+  padding: 0 4px;
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  font-size: 10px;
+}
 /* séparation entre les boutons de jeu, le zoom et les réglages, et la fin de partie */
 #top .tsep {
   flex: 0 0 1px;
