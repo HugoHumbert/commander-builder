@@ -95,6 +95,161 @@ function partsOf(d) {
     )
     .map((p) => ({ id: p.id, name: p.name }));
 }
+/* Noms de jetons en français : Scryfall n'a aucun jeton imprimé en français, l'image
+   reste anglaise et seul le nom (fn, affiché par Core.cardName) est traduit. Les mots
+   viennent des types de créatures officiels ; « Elf Warrior » → « Guerrier elfe » (le
+   dernier mot d'abord). Un mot inconnu : pas de traduction (pas de franglais). */
+const TOK_FR = {
+  advisor: "conseiller",
+  ally: "allié",
+  angel: "ange",
+  ape: "singe",
+  assassin: "assassin",
+  avatar: "avatar",
+  bat: "chauve-souris",
+  bear: "ours",
+  beast: "bête",
+  berserker: "berserker",
+  bird: "oiseau",
+  boar: "sanglier",
+  cat: "chat",
+  centaur: "centaure",
+  citizen: "citoyen",
+  cleric: "clerc",
+  construct: "assemblage",
+  coward: "couard",
+  demon: "démon",
+  detective: "détective",
+  devil: "diable",
+  dinosaur: "dinosaure",
+  djinn: "djinn",
+  dog: "chien",
+  dragon: "dragon",
+  drake: "drakôn",
+  druid: "druide",
+  dwarf: "nain",
+  eldrazi: "eldrazi",
+  elemental: "élémental",
+  elephant: "éléphant",
+  elf: "elfe",
+  faerie: "faerie",
+  fish: "poisson",
+  fox: "renard",
+  frog: "grenouille",
+  fungus: "fongus",
+  germ: "germe",
+  giant: "géant",
+  gnome: "gnome",
+  goat: "chèvre",
+  goblin: "gobelin",
+  golem: "golem",
+  gremlin: "gremlin",
+  griffin: "griffon",
+  homunculus: "homoncule",
+  horror: "horreur",
+  horse: "cheval",
+  human: "humain",
+  hydra: "hydre",
+  illusion: "illusion",
+  imp: "diablotin",
+  insect: "insecte",
+  knight: "chevalier",
+  kraken: "kraken",
+  lizard: "lézard",
+  merfolk: "ondin",
+  minion: "serviteur",
+  minotaur: "minotaure",
+  monk: "moine",
+  mouse: "souris",
+  mutant: "mutant",
+  myr: "myr",
+  ninja: "ninja",
+  octopus: "pieuvre",
+  ogre: "ogre",
+  ooze: "limon",
+  orc: "orque",
+  ox: "bœuf",
+  peasant: "paysan",
+  pegasus: "pégase",
+  pest: "nuisible",
+  phyrexian: "phyrexian",
+  pirate: "pirate",
+  plant: "plante",
+  rabbit: "lapin",
+  rat: "rat",
+  rhino: "rhinocéros",
+  robot: "robot",
+  rogue: "gredin",
+  samurai: "samouraï",
+  saproling: "saprobionte",
+  satyr: "satyre",
+  scarecrow: "épouvantail",
+  scion: "scion",
+  serpent: "serpent",
+  servo: "servo",
+  shaman: "chaman",
+  shapeshifter: "changeforme",
+  sheep: "mouton",
+  skeleton: "squelette",
+  snake: "serpent",
+  soldier: "soldat",
+  spawn: "rejeton",
+  sphinx: "sphinx",
+  spider: "araignée",
+  spirit: "esprit",
+  squirrel: "écureuil",
+  thopter: "thopter",
+  treefolk: "sylvin",
+  troll: "troll",
+  turtle: "tortue",
+  vampire: "vampire",
+  wall: "mur",
+  warrior: "guerrier",
+  wizard: "sorcier",
+  wolf: "loup",
+  worm: "ver",
+  wurm: "guivre",
+  zombie: "zombie",
+  // jetons non-créatures et cartes d'aide
+  treasure: "trésor",
+  clue: "indice",
+  food: "nourriture",
+  blood: "sang",
+  gold: "or",
+  map: "carte",
+  shard: "éclat",
+};
+const TOK_FR_FULL = {
+  "the monarch": "Le monarque",
+  "the initiative": "L'initiative",
+  "the ring": "L'Anneau",
+};
+const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function frTokName(name) {
+  const one = (n) => {
+    const k = n.trim().toLowerCase();
+    if (TOK_FR_FULL[k]) return TOK_FR_FULL[k];
+    const em = /^(.+) emblem$/i.exec(n.trim());
+    if (em) return "Emblème : " + em[1];
+    const w = k.split(/\s+/).map((x) => TOK_FR[x]);
+    if (!w.length || w.some((x) => !x)) return "";
+    return cap1([w[w.length - 1]].concat(w.slice(0, -1)).join(" "));
+  };
+  const f = String(name || "")
+    .split(" // ")
+    .map(one);
+  return f.every(Boolean) ? f.join(" // ") : "";
+}
+// recherche : un nom français (« Guerrier elfe », « Trésor ») → le nom anglais de Scryfall
+function enTokQuery(q) {
+  const k = q.trim().toLowerCase();
+  for (const e in TOK_FR_FULL) if (TOK_FR_FULL[e].toLowerCase() === k) return e;
+  const back = {};
+  for (const e in TOK_FR) back[TOK_FR[e]] = back[TOK_FR[e]] || e;
+  const w = k.split(/\s+/).map((x) => back[x]);
+  if (!w.length || w.some((x) => !x)) return q;
+  return w.slice(1).concat(w[0]).join(" ");
+}
 // Objet Scryfall d'un jeton → carte de la table (les deux faces d'un jeton double face).
 function tokenOf(d) {
   const f = d.card_faces || [],
@@ -104,6 +259,7 @@ function tokenOf(d) {
     ptf = (x) => (x && x.power != null ? x.power + "/" + x.toughness : "");
   return {
     name: d.name,
+    fn: frWanted() ? frTokName(d.name) : "",
     img: iu.normal || "",
     img2:
       !d.image_uris && f1 && f1.image_uris ? f1.image_uris.normal || "" : "",

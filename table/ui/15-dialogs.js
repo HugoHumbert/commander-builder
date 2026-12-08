@@ -433,7 +433,7 @@ function openToken() {
   }
   const res = h("div", { class: "grid" }),
     q = h("input", {
-      placeholder: "Nom du jeton (en anglais : Zombie, Treasure…)",
+      placeholder: "Nom du jeton (Zombie, Trésor, Guerrier elfe…)",
       style: "flex:1",
     }),
     qty = h("input", {
@@ -474,7 +474,11 @@ function openToken() {
         class: "card",
         style: "position:relative;cursor:pointer",
       }),
-      h("small", {}, k.name + (k.pt ? " " + k.pt : "") + (k.img2 ? " ◧" : "")),
+      h(
+        "small",
+        { title: k.fn ? k.name : null },
+        (k.fn || k.name) + (k.pt ? " " + k.pt : "") + (k.img2 ? " ◧" : ""),
+      ),
     );
     setBg(e.firstChild, k.img);
     return e;
@@ -482,14 +486,16 @@ function openToken() {
   const search = async () => {
     res.replaceChildren("Recherche…");
     try {
+      // un nom français est cherché sous son nom anglais
+      const qv = enTokQuery(q.value);
       const r = await fetch(
         "https://api.scryfall.com/cards/search?unique=art&q=" +
-          encodeURIComponent(TOKEN_Q + q.value),
+          encodeURIComponent(TOKEN_Q + qv),
       );
       const j = await r.json();
       res.replaceChildren();
       // le nom exact d'abord : « Treasure » avant « Dinosaur // Treasure »
-      const w = q.value.trim().toLowerCase(),
+      const w = qv.trim().toLowerCase(),
         rank = (d) =>
           d.name.toLowerCase() === w
             ? 0
@@ -579,12 +585,17 @@ function openToken() {
           "button",
           {
             class: "pill",
+            "data-tq": n,
             onclick: () => {
               q.value = n;
               search();
             },
           },
-          n,
+          // libellé en français, recherche sous le nom anglais
+          (frWanted() &&
+            (frTokName(n) ||
+              { Initiative: "Initiative", Emblem: "Emblème" }[n])) ||
+            n,
         ),
       ),
     ),

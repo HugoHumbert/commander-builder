@@ -1873,7 +1873,7 @@ const Core = (function () {
           a,
           p.name +
             " crée un jeton " +
-            faceName(c) +
+            cardName(c) +
             (c.pt ? " " + c.pt : "") +
             ".",
         );

@@ -1309,9 +1309,12 @@ describe("jetons", () => {
     const { t } = await seated();
     t.$("#btoken").click();
     assert.equal(t.$("#tkdeck"), null, "pas de section sans jeton connu");
-    const pill = t
-      .$$("#modal .pill")
-      .find((b) => b.textContent === "The Monarch");
+    const pill = t.$('#modal .pill[data-tq="The Monarch"]');
+    // libellé traduit si la table est en français, recherche toujours en anglais
+    assert.equal(
+      pill.textContent,
+      t.run("frWanted()") ? "Le monarque" : "The Monarch",
+    );
     pill.click();
     await waitFor(() => t.$$("#modal .grid .cell").length === 1, {
       msg: "résultat",
@@ -1319,7 +1322,10 @@ describe("jetons", () => {
     const url = t.fetchLog.filter((l) => l.path === "/cards/search").pop().url;
     assert.match(decodeURIComponent(url), /layout:double_faced_token/);
     assert.match(decodeURIComponent(url), /layout:emblem/);
-    assert.match(t.$("#modal .grid .cell").textContent, /The Monarch/);
+    assert.match(
+      t.$("#modal .grid .cell").textContent,
+      t.run("frWanted()") ? /Le monarque/ : /The Monarch/,
+    );
   });
 });
 
@@ -2346,6 +2352,54 @@ describe("menus du clic droit", () => {
     assert.doesNotMatch(t.$("#modal").textContent, /\[object/);
     t.$("#bdeck").click();
     assert.doesNotMatch(t.$("#modal").textContent, /\[object/);
+  });
+
+  test("en français : noms de jetons traduits (journal, carte, fenêtre), recherche par nom français", async () => {
+    const t = await open({
+      editor: {
+        ...editorDeck([
+          { name: JUDITH, cmd: true },
+          { name: "Young Pyromancer" },
+          { name: "Mountain", qty: 20 },
+        ]),
+        lang: "fr",
+      },
+    });
+    const fr = (n) => t.run(`frTokName(${JSON.stringify(n)})`);
+    assert.equal(fr("Elf Warrior"), "Guerrier elfe");
+    assert.equal(fr("Eldrazi Spawn"), "Rejeton eldrazi");
+    assert.equal(fr("Treasure"), "Trésor");
+    assert.equal(fr("Dinosaur // Treasure"), "Dinosaure // Trésor");
+    assert.equal(fr("The Monarch"), "Le monarque");
+    assert.equal(
+      fr("Elspeth, Sun's Champion Emblem"),
+      "Emblème : Elspeth, Sun's Champion",
+    );
+    assert.equal(
+      fr("Zombie Frobnicator"),
+      "",
+      "mot inconnu : nom anglais gardé",
+    );
+    assert.equal(t.run(`enTokQuery("Guerrier elfe")`), "elf warrior");
+    assert.equal(t.run(`enTokQuery("trésor")`), "treasure");
+    assert.equal(t.run(`enTokQuery("Krrk")`), "Krrk");
+    await t.host();
+    await t.pickEditorDeck("Rakdos");
+    await t.play();
+    t.$("#btoken").click();
+    await waitFor(() => t.$$("#tkdeck .cell").length === 1, {
+      msg: "jeton du deck",
+    });
+    assert.match(t.$("#tkdeck .cell small").textContent, /^Élémental 1\/1/);
+    t.$("#tkdeck .cell").click();
+    await new Promise((r) => setTimeout(r, 15));
+    await t.painted();
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /crée un jeton Élémental 1\/1\./,
+    );
+    const tk = cardsNamed(t, "Elemental")[0];
+    assert.equal(tk.fn, "Élémental");
   });
 
   test("champ de bataille vide : création de jeton", async () => {
