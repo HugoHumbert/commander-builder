@@ -2430,21 +2430,79 @@ describe("multijoueur", () => {
     assert.ok(!guest.$("#lobby").hidden, "l'invité revient à l'accueil");
   });
 
-  test("le lien ⌂ ramène à l'accueil du site après confirmation, et quitte la table", async () => {
+  test("⌂ chez l'hôte : la table est mise en pause, sans confirmation, et reprend à son retour", async () => {
     const hub = makeHub();
     const { t: host, code } = await seated({ hub });
     const guest = await guestOf(hub, code);
     await waitFor(() => host.run("S.order.length") === 2);
-    assert.equal(guest.$("#bhome").getAttribute("href"), "index.html");
-    assert.equal(guest.$("#lobby a.home").getAttribute("href"), "index.html");
+    assert.equal(host.$("#bhome").getAttribute("href"), "index.html");
+    assert.equal(host.$("#lobby a.home").getAttribute("href"), "index.html");
+    await host.act({ type: "life", pid: host.run("myId"), d: -5 });
+    host.run("nav = (u) => (window.went = u)");
+    host.$("#bhome").click();
+    assert.ok(!host.run("!!$('#ask')._done"), "pas de confirmation");
+    await waitFor(() => host.run("window.went") === "index.html", {
+      msg: "navigation",
+    });
+    // la table est gardée, et l'invité sait que l'hôte reviendra
+    const save = host.run("store('cmdtable-save')");
+    assert.equal(save.code, code);
+    await waitFor(() => /pause/i.test(guest.$("#status").textContent), {
+      msg: "table en pause chez l'invité",
+    });
+    assert.ok(guest.$("#lobby").hidden, "l'invité reste à la table");
+    // l'hôte revient : même code, même partie, l'invité se reconnecte seul
+    const again = await open({
+      hub,
+      local: {
+        "cmdtable-save": save,
+        "cmdtable-ids": host.run("store('cmdtable-ids')"),
+      },
+    });
+    again.$("#lresume").click();
+    await waitFor(() => guest.$("#status").textContent === "Connecté", {
+      msg: "reconnexion de l'invité",
+      timeout: 15000,
+    });
+    assert.equal(again.run("me().life"), 35);
+    await waitFor(
+      () => again.run(`S.players[${JSON.stringify(guest.run("myId"))}].online`),
+      { msg: "invité en ligne" },
+    );
+  });
+
+  test("⌂ chez un invité : il garde son plateau et peut revenir d'un clic", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    const gid = guest.run("myId");
     guest.run("nav = (u) => (window.went = u)");
     guest.$("#bhome").click();
-    assert.match(guest.$("#ask").textContent, /Quitter la table/);
-    guest.$("#askok").click();
-    await waitFor(() => host.run("S.order.length") === 1, { msg: "départ" });
+    assert.ok(!guest.run("!!$('#ask')._done"), "pas de confirmation");
     await waitFor(() => guest.run("window.went") === "index.html", {
       msg: "navigation",
     });
+    await waitFor(
+      () => host.run(`S.players[${JSON.stringify(gid)}].online`) === false,
+      { msg: "hors ligne chez l'hôte" },
+    );
+    assert.equal(host.run("S.order.length"), 2, "plateau gardé");
+    // de retour sur la page de la table : un bouton pour revenir à sa place
+    const back = guest.$("#lrejoin");
+    assert.ok(!back.hidden);
+    assert.match(back.textContent, new RegExp(code));
+    back.click();
+    await waitFor(() => guest.$("#status").textContent === "Connecté");
+    assert.equal(guest.run("myId"), gid);
+    await waitFor(() => host.run(`S.players[${JSON.stringify(gid)}].online`), {
+      msg: "de retour en ligne",
+    });
+    // « Quitter » reste le départ définitif, et oublie la table
+    guest.$("#bleave").click();
+    guest.$("#askok").click();
+    await waitFor(() => host.run("S.order.length") === 1, { msg: "départ" });
+    assert.ok(guest.$("#lrejoin").hidden);
   });
 
   test("un joueur dont la connexion tombe est compté hors ligne", async () => {

@@ -24,7 +24,12 @@ function act(a) {
   a.ts = Date.now();
   if (isHost) hostApply(a);
   else if (hostConn && hostConn.open) hostConn.send({ t: "act", a: a });
-  else toast("Pas connecté à la table.");
+  else
+    toast(
+      paused
+        ? "Table en pause : attends le retour de l'hôte."
+        : "Pas connecté à la table.",
+    );
 }
 function hostApply(a) {
   applyAct(a);
@@ -169,7 +174,13 @@ function startJoin(c) {
 }
 function connectHost() {
   if (left || ended) return;
-  setStatus(retry ? "Reconnexion à la table…" : "Connexion à la table…");
+  setStatus(
+    paused
+      ? PAUSE_TXT
+      : retry
+        ? "Reconnexion à la table…"
+        : "Connexion à la table…",
+  );
   if (peer)
     try {
       peer.destroy();
@@ -181,6 +192,10 @@ function connectHost() {
       retry = 0;
       lastPong = Date.now();
       setStatus("Connecté");
+      if (paused) {
+        paused = false;
+        toast("L'hôte est de retour : la partie reprend.");
+      }
       hc.send({ t: "hello", pid: myId });
     });
     hc.on("data", clientData);
@@ -190,16 +205,18 @@ function connectHost() {
   p.on("error", (e) => {
     if (peer !== p) return;
     setStatus(
-      e.type === "peer-unavailable"
-        ? "Table introuvable pour l'instant : vérifie le code (nouvel essai…)"
-        : "Réseau : " + (e.type || "erreur"),
+      paused
+        ? PAUSE_TXT
+        : e.type === "peer-unavailable"
+          ? "Table introuvable pour l'instant : vérifie le code (nouvel essai…)"
+          : "Réseau : " + (e.type || "erreur"),
     );
     lostHost(p, true);
   });
 }
 function lostHost(p, quiet) {
   if (left || ended || peer !== p || retryT) return;
-  if (!quiet) setStatus("Connexion à l'hôte perdue, reconnexion…");
+  if (!quiet && !paused) setStatus("Connexion à l'hôte perdue, reconnexion…");
   retryT = setTimeout(
     () => {
       retryT = 0;
@@ -242,8 +259,13 @@ function clientData(d) {
   } else if (d.t === "act") applyAct(d.a);
   else if (d.t === "cur") curRecv(d.p, d.z);
   else if (d.t === "img") putImg(d.k, d.d);
-  else if (d.t === "end") {
+  else if (d.t === "pause") {
+    paused = true;
+    setStatus(PAUSE_TXT);
+    toast("L'hôte a mis la table en pause : elle reprendra à son retour.");
+  } else if (d.t === "end") {
     ended = true;
+    forgetBack();
     setStatus("Table fermée par l'hôte");
     toast("L'hôte a fermé la table.");
     try {
@@ -315,6 +337,7 @@ window.addEventListener("pagehide", () => beat(true));
 function enterApp() {
   left = false;
   ended = false;
+  paused = false;
   retry = 0;
   myId = pickId(code);
   beat();
@@ -376,6 +399,7 @@ async function leaveTable() {
     ))
   )
     return false;
+  forgetBack();
   if (isHost) {
     bcast({ t: "end" });
     store("cmdtable-save", null);
@@ -388,10 +412,30 @@ async function leaveTable() {
   backToLobby();
   return true;
 }
-// Retour à l'accueil du site : on quitte proprement la table avant de partir.
-async function goHome(e) {
+// Retour à l'accueil du site : la table est mise en pause, pas fermée (« Quitter » le fait).
+// L'hôte la garde (cmdtable-save, « Reprendre ma table ») et prévient les invités, qui
+// attendent son retour en réessayant de se connecter ; un invité garde son plateau (hors
+// ligne) et retrouve sa place par « Revenir à la table » (cmdtable-back).
+const PAUSE_TXT = "Table en pause : l'hôte va revenir…";
+function forgetBack() {
+  store("cmdtable-back", null);
+}
+function pauseTable() {
+  if (isHost) {
+    saveHost();
+    bcast({ t: "pause" });
+  } else {
+    if (me()) store("cmdtable-back", { code: code, t: Date.now() });
+    if (hostConn && hostConn.open)
+      try {
+        hostConn.send({ t: "bye" });
+      } catch (e) {}
+  }
+  backToLobby();
+}
+function goHome(e) {
   e.preventDefault();
-  if (!$("#app").hidden && !(await leaveTable())) return;
+  if (!$("#app").hidden) pauseTable();
   setTimeout(() => nav("index.html"), 300);
 }
 function nav(url) {

@@ -213,6 +213,11 @@ function getName() {
   return myName;
 }
 function showResume() {
+  const bk = store("cmdtable-back"),
+    rj = $("#lrejoin"),
+    okb = !!(bk && bk.code && Date.now() - bk.t < 864e5);
+  rj.hidden = !okb;
+  if (okb) rj.textContent = "Revenir à la table " + bk.code;
   const sv = store("cmdtable-save"),
     b = $("#lresume"),
     ok = !!(sv && sv.code && sv.s && Date.now() - sv.t < 864e5);
@@ -239,6 +244,12 @@ $("#lhost").onclick = () => {
 $("#lresume").onclick = () => {
   getName();
   startHost(true);
+};
+$("#lrejoin").onclick = () => {
+  const bk = store("cmdtable-back");
+  if (!bk || !bk.code) return;
+  getName();
+  startJoin(bk.code);
 };
 $("#ljoin").onclick = () => {
   const c = $("#lcode").value.trim().toUpperCase();
