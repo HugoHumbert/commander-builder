@@ -246,7 +246,9 @@
       }
       /* en grille : terrains plus petits que le reste, à leur place (pas d'effet de survol) */
       .bf .card.sland {
-        --cw: calc(var(--cwb, min(8cqw, 30cqh)) * var(--bz, 1) * 0.6);
+        --cw: calc(
+          var(--cwb, min(8cqw, 30cqh)) * var(--bz, 1) * var(--pz, 1) * 0.6
+        );
       }
 
       /* Plateau d'un joueur */
@@ -482,7 +484,8 @@
         overflow: hidden;
         container-type: size;
         /* --cwb : taille commune à tous les plateaux de la grille (syncCardSize) */
-        --cw: calc(var(--cwb, min(8cqw, 30cqh)) * var(--bz, 1));
+        /* --pz : zoom propre au plateau (Ctrl + molette dessus) */
+        --cw: calc(var(--cwb, min(8cqw, 30cqh)) * var(--bz, 1) * var(--pz, 1));
         background:
           radial-gradient(
             ellipse at 50% 130%,
@@ -3193,7 +3196,11 @@
         <span class="zoomctl"
           ><button id="bzout" title="Dézoomer le plateau (Ctrl + molette)">
             −</button
-          ><button id="bzval" title="Taille normale des cartes">100 %</button
+          ><button
+            id="bzval"
+            title="Zoom commun. Clic : tout le monde à 100 % (plateaux zoomés compris). Ctrl + molette sur un plateau : zoom de ce plateau seul"
+          >
+            100 %</button
           ><button id="bzin" title="Zoomer le plateau (Ctrl + molette)">
             +
           </button></span
@@ -6994,6 +7001,12 @@
         [1, "4 / 7"],
         [2, "5 / 7"],
       ];
+      // À 3 : moi sur toute la hauteur à gauche, les deux autres l'un sur l'autre à droite
+      const THREE_CELLS = [
+        ["1 / 3", 1],
+        [1, 2],
+        [2, 2],
+      ];
       const starOn = () =>
         !!S.star && !!me() && S.star.seats.indexOf(myId) >= 0 && side;
       function placeBoards(grid, cols, seq) {
@@ -7008,7 +7021,9 @@
           cells =
             starOn() && ids.length === 5
               ? STAR_CELLS
-              : gridCells(ids.length, cols);
+              : ids.length === 3
+                ? THREE_CELLS
+                : gridCells(ids.length, cols);
         ids.forEach((id, i) => {
           const e =
             id === myId || id === null
@@ -7414,6 +7429,18 @@
                 ico("hourglass"),
               ),
           stTags,
+          pzoom[p.id]
+            ? h(
+                "button",
+                {
+                  class: "tag pzoom",
+                  "data-pzoom": p.id,
+                  title:
+                    "Zoom de ce plateau (Ctrl + molette dessus). Clic : revenir au zoom commun",
+                },
+                "🔍 " + Math.round(pzOf(p.id) * 100) + " %",
+              )
+            : null,
           mine ? null : h("span", { class: "r" }, ohandEl(p)),
         );
         const bf = h("div", {
@@ -7461,7 +7488,8 @@
               (p.out ? " out" : "") +
               (p.online ? "" : " offline") +
               (S.combat && S.combat.defs.indexOf(p.id) >= 0 ? " cbdef" : ""),
-            style: "--pc:" + p.color,
+            style:
+              "--pc:" + p.color + (pzoom[p.id] ? ";--pz:" + pzOf(p.id) : ""),
             "data-board": p.id,
           },
           head,
@@ -7594,7 +7622,7 @@
         const grid = gridOn(),
           nb = S.order.length + (me() ? 0 : 1),
           star = starOn() && nb === 5,
-          gc = star ? 6 : nb <= 3 ? nb : Math.ceil(nb / 2);
+          gc = star ? 6 : nb < 3 ? nb : Math.ceil(nb / 2);
         document.body.classList.toggle("eqgrid", grid);
         $("#table").style.setProperty("--gcols", gc);
         $("#table").style.setProperty("--grows", star ? 2 : Math.ceil(nb / gc));
@@ -8092,9 +8120,32 @@
         store("cmdtable-zoom", bz === 1 ? null : bz);
       }
       // pas de 10 % jusqu'à 150 %, puis de 25 % (le zoom monte jusqu'à 300 %)
+      const nextZoom = (z, dir) =>
+        z + dir * ((dir > 0 ? z >= 1.5 : z > 1.5) ? 0.25 : 0.1);
       function zoomStep(dir) {
-        const big = dir > 0 ? bz >= 1.5 : bz > 1.5;
-        setZoom(bz + dir * (big ? 0.25 : 0.1));
+        setZoom(nextZoom(bz, dir));
+      }
+      /* Zoom propre à un plateau (variable --pz, multipliée au zoom commun --bz), par joueur,
+         gardé dans cmdtable-pzoom. Ctrl + molette sur un plateau, ou menu du joueur. */
+      let pzoom = store("cmdtable-pzoom");
+      if (!pzoom || typeof pzoom !== "object") pzoom = {};
+      const pzOf = (pid) => +pzoom[pid] || 1;
+      function setPz(pid, z) {
+        z = Math.round(clampN(+z || 1, ZMIN, ZMAX) * 20) / 20;
+        if (z === 1) delete pzoom[pid];
+        else pzoom[pid] = z;
+        store("cmdtable-pzoom", Object.keys(pzoom).length ? pzoom : null);
+        render();
+      }
+      const pzStep = (pid, dir) => setPz(pid, nextZoom(pzOf(pid), dir));
+      // le bouton « 100 % » remet tout le monde au même niveau : zoom commun et plateaux
+      function resetZoom() {
+        setZoom(1);
+        if (Object.keys(pzoom).length) {
+          pzoom = {};
+          store("cmdtable-pzoom", null);
+          render();
+        }
       }
       // Maintenir Z au-dessus d'une carte : l'aperçu grossit la zone sous la souris.
       let loupeOn = false,
@@ -8366,7 +8417,10 @@
           if (!e.ctrlKey || $("#app").hidden) return;
           if (!(e.target.closest && e.target.closest("#table"))) return;
           e.preventDefault();
-          zoomStep(e.deltaY < 0 ? 1 : -1);
+          // sur un plateau : le zoom de ce plateau ; ailleurs sur la table : le zoom commun
+          const b = e.target.closest(".board[data-board]");
+          if (b) pzStep(b.dataset.board, e.deltaY < 0 ? 1 : -1);
+          else zoomStep(e.deltaY < 0 ? 1 : -1);
         },
         { passive: false },
       );
@@ -8991,6 +9045,11 @@
           hurry(hb.dataset.hurry);
           return;
         }
+        const pzb = t.closest("[data-pzoom]");
+        if (pzb) {
+          setPz(pzb.dataset.pzoom, 1);
+          return;
+        }
         const more = t.closest("[data-more]");
         if (more) {
           const r = more.getBoundingClientRect();
@@ -9016,7 +9075,7 @@
       // Place libre sur mon champ de bataille ; plus le plateau est dézoomé, plus la grille est serrée.
       function freeSpot(c, used, side) {
         const m = me(),
-          z = bz,
+          z = bz * pzOf(myId),
           taken = (
             m
               ? m.zones.battlefield.map((id) => S.cards[id]).filter(Boolean)
@@ -11071,6 +11130,17 @@
                   () => act({ type: "turn", pid: pid }),
                 ]
               : null,
+            "-",
+            ["Agrandir les cartes de ce plateau", () => pzStep(pid, 1)],
+            ["Réduire les cartes de ce plateau", () => pzStep(pid, -1)],
+            pzoom[pid]
+              ? [
+                  "Zoom commun pour ce plateau (" +
+                    Math.round(pzOf(pid) * 100) +
+                    " % → 100 %)",
+                  () => setPz(pid, 1),
+                ]
+              : null,
             mine ? "-" : null,
             mine ? ["Fixer mes points de vie…", setLife] : null,
             mine ? ["Compteur énergie +1", pc("énergie", 1)] : null,
@@ -13059,7 +13129,7 @@
       $("#bleave").onclick = leaveTable;
       $("#bzout").onclick = () => zoomStep(-1);
       $("#bzin").onclick = () => zoomStep(1);
-      $("#bzval").onclick = () => setZoom(1);
+      $("#bzval").onclick = resetZoom;
       setZoom(store("cmdtable-zoom") || 1);
       $("#bhome").onclick = goHome;
       // journal : le titre le masque, l'onglet à droite le rouvre (mémorisé)

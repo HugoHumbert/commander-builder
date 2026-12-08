@@ -1434,6 +1434,64 @@ describe("plateau", () => {
     );
   });
 
+  test("zoom par plateau : Ctrl + molette sur un plateau, menu du joueur, pastille, tout remettre à 100 %", async () => {
+    const { t } = await seated();
+    await t.act({
+      type: "join",
+      player: { id: "p2", name: "Bob" },
+      cards: [],
+      order: [],
+    });
+    await t.painted();
+    const board = (id) => t.$(`.board[data-board="${id}"]`),
+      pz = (id) => board(id).style.getPropertyValue("--pz"),
+      badge = (id) => board(id).querySelector("[data-pzoom]"),
+      wheel = (el, dy) =>
+        el.dispatchEvent(
+          new t.window.WheelEvent("wheel", {
+            bubbles: true,
+            cancelable: true,
+            ctrlKey: true,
+            deltaY: dy,
+          }),
+        );
+    wheel(board("p2").querySelector(".bf"), -100);
+    wheel(board("p2").querySelector(".bf"), -100);
+    await t.painted();
+    assert.equal(pz("p2"), "1.2");
+    assert.equal(badge("p2").textContent, "🔍 120 %");
+    assert.equal(t.$("#bzval").textContent, "100 %", "zoom commun inchangé");
+    assert.equal(pz(t.run("myId")), "", "mon plateau inchangé");
+    assert.deepEqual(
+      JSON.parse(t.run("localStorage.getItem('cmdtable-pzoom')")),
+      {
+        p2: 1.2,
+      },
+    );
+    // menu du joueur : réduire mon plateau, qui resserre aussi le placement automatique
+    const me = t.run("myId");
+    t.$(`[data-more="${me}"]`).click();
+    t.clickMenu("Réduire les cartes de ce plateau");
+    await t.painted();
+    assert.equal(pz(me), "0.9");
+    assert.equal(t.run("bz * pzOf(myId)"), 0.9);
+    // la pastille remet ce plateau au zoom commun
+    badge("p2").click();
+    await t.painted();
+    assert.equal(pz("p2"), "");
+    assert.equal(badge("p2"), null);
+    // le bouton 100 % remet tout le monde au même niveau
+    t.$("#bzin").click();
+    t.$("#bzval").click();
+    await t.painted();
+    assert.equal(t.$("#bzval").textContent, "100 %");
+    assert.equal(pz(me), "");
+    assert.equal(t.run("localStorage.getItem('cmdtable-pzoom')"), null);
+    // retrouvé au rechargement
+    const t2 = await open({ local: { "cmdtable-pzoom": { p9: 1.5 } } });
+    assert.equal(t2.run("pzOf('p9')"), 1.5);
+  });
+
   test("la carte du dessus de la bibliothèque n'est jamais montrée dans l'aperçu", async () => {
     const { t } = await seated();
     t.run("0, showPreview(document.querySelector('.pile.library .card'))");
@@ -2944,8 +3002,15 @@ describe("plateaux en grille", () => {
     assert.ok(!grid(), "2 joueurs : disposition habituelle");
     await seat(t, "p3");
     assert.ok(grid());
-    assert.equal(cols(), "3");
-    assert.equal(rows(), "1");
+    assert.equal(cols(), "2", "3 joueurs : moi à gauche, les autres empilés");
+    assert.equal(rows(), "2");
+    const cell = (id) => {
+      const e = t.$(`.board[data-board="${id}"]`);
+      return e.style.gridRow + "/" + e.style.gridColumn;
+    };
+    assert.equal(cell(t.run("myId")), "1 / 3/1");
+    assert.equal(cell("p2"), "1/2");
+    assert.equal(cell("p3"), "2/2");
     await seat(t, "p4");
     assert.equal(cols(), "2", "4 joueurs : 2 × 2");
     assert.equal(rows(), "2");
