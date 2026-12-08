@@ -169,7 +169,7 @@ describe("ranger mes cartes", () => {
     }
   });
 
-  test("le bouton range selon le dernier mode choisi ; la flèche change de mode", async () => {
+  test("le bouton range selon le dernier mode choisi (par défaut : garder ma disposition) ; la flèche change de mode", async () => {
     const { t, me, ids, put } = await table();
     const rats = ids("Relentless Rats"),
       [land] = ids("Mountain");
@@ -178,51 +178,99 @@ describe("ranger mes cartes", () => {
     const y = (id) => t.run(`S.cards[${JSON.stringify(id)}].y`);
     const b = t.$(".board.me [data-arrange]");
     assert.ok(b, "bouton Ranger dans l'en-tête de mon plateau");
-    assert.match(b.title, /par type/i);
-    // par défaut : par type, directement, sans menu
+    assert.match(b.title, /disposition/i);
+    // par défaut : la disposition du joueur, directement, sans menu
     b.click();
     await t.painted();
     assert.notEqual(t.$("#menu").style.display, "block");
-    assert.ok(y(land) > 50, "terrain envoyé en bas");
+    assert.ok(y(land) < 30, "rangée gardée en haut");
     // la flèche ouvre le choix, le mode courant est coché
     t.$(".board.me [data-arrmode]").click();
     const labels = () => t.$$("#menu button").map((x) => x.textContent);
     assert.ok(
-      labels().some((l) => /✓.*Par type/.test(l)),
+      labels().some((l) => /✓.*Garder ma disposition/.test(l)),
       labels().join(" | "),
     );
-    const keep = t
+    const typ = t
       .$$("#menu button")
-      .find((x) => /Garder ma disposition/.test(x.textContent));
+      .find((x) => /Par type/.test(x.textContent));
     // choisir un mode range tout de suite et le retient
-    await put(land, 10, 12);
-    keep.click();
+    typ.click();
     await t.painted();
-    assert.ok(y(land) < 30, "rangée gardée en haut");
-    assert.equal(t.run("store('cmdtable-arrange')"), "keep");
-    assert.match(t.$(".board.me [data-arrange]").title, /disposition/i);
+    assert.ok(y(land) > 50, "terrain envoyé en bas");
+    assert.equal(t.run("store('cmdtable-arrange')"), "type");
+    assert.match(t.$(".board.me [data-arrange]").title, /par type/i);
     // le bouton (et la touche O) reprennent ce mode
     await put(land, 12, 14);
     t.$(".board.me [data-arrange]").click();
     await t.painted();
-    assert.ok(y(land) < 30);
+    assert.ok(y(land) > 50);
     await put(land, 14, 16);
     t.run(
       'document.dispatchEvent(new KeyboardEvent("keydown", { key: "o", bubbles: true }))',
     );
     await t.painted();
-    assert.ok(y(land) < 30);
+    assert.ok(y(land) > 50);
     // menu du champ de bataille : les deux modes, qui deviennent aussi le mode retenu
     t.rightClick(t.$(`.bf[data-bf="${me}"]`));
-    const typ = t
+    const keep = t
       .$$("#menu button")
-      .find((x) => /Ranger par type/.test(x.textContent));
-    assert.ok(typ, labels().join(" | "));
-    typ.click();
+      .find((x) => /Ranger en gardant ma disposition/.test(x.textContent));
+    assert.ok(keep, labels().join(" | "));
+    keep.click();
     await t.painted();
-    assert.equal(t.run("store('cmdtable-arrange')"), "type");
-    assert.ok(y(land) > 50);
+    assert.equal(t.run("store('cmdtable-arrange')"), "keep");
     // pas de bouton sur le plateau d'un autre
     assert.equal(t.$$("[data-arrange]").length, 1);
+  });
+
+  test("une nouvelle carte se pose à la suite des cartes du même type déjà en jeu", async () => {
+    const { t, me, ids, put, pos } = await table();
+    const rats = ids("Relentless Rats"),
+      lands = ids("Mountain"),
+      [sol] = ids("Sol Ring"),
+      [copter] = ids("Smuggler's Copter"),
+      [ring] = ids("Call of the Ring");
+    await put(rats[0], 40, 30);
+    await put(rats[1], 10, 32);
+    await put(lands[0], 30, 60);
+    await put(lands[1], 5, 62);
+    await put(sol, 70, 5);
+    t.run('arrangeAs("type")');
+    await t.painted();
+    const row = (id) => pos(id).y;
+    // la carte posée depuis la main (clic) ou un dépôt : même rangée, juste après
+    const play = async (id) => {
+      t.run(`playCard(S.cards[${JSON.stringify(id)}])`);
+      await t.painted();
+      return pos(id);
+    };
+    const r2 = await play(rats[2]);
+    assert.equal(r2.y, row(rats[0]), "rangée des créatures");
+    assert.ok(r2.x > pos(rats[0]).x, "après la dernière créature");
+    const l2 = await play(lands[2]);
+    assert.equal(l2.y, row(lands[0]), "rangée des terrains");
+    assert.ok(l2.x > pos(lands[0]).x);
+    // une salve (plusieurs cartes d'un coup) : l'une après l'autre, sans s'empiler
+    t.run(`(() => {
+      const used = [];
+      playCard(S.cards[${JSON.stringify(copter)}], false, 0, used);
+      playCard(S.cards[${JSON.stringify(ring)}], false, 0, used);
+    })()`);
+    await t.painted();
+    assert.equal(pos(copter).y, row(sol), "artefact après l'artefact");
+    assert.ok(pos(copter).x > pos(sol).x);
+    assert.equal(pos(ring).y, row(sol), "même rangée des autres permanents");
+    assert.ok(pos(ring).x > pos(copter).x, "après, pas par-dessus");
+    assert.deepEqual(overlaps(t).bad, []);
+    // sans carte de ce type en jeu : le placement habituel (créatures en haut)
+    const t2 = (await table()).t;
+    const r = Object.values(t2.run("S.cards")).find(
+      (c) => c.name === "Relentless Rats",
+    );
+    t2.run(`playCard(S.cards[${JSON.stringify(r.id)}])`);
+    await t2.painted();
+    assert.ok(t2.run(`S.cards[${JSON.stringify(r.id)}].y`) < 30);
+    void me;
   });
 });

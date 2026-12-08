@@ -79,6 +79,12 @@ function makeHub() {
     connect(id) {
       const [a, b] = pair();
       this.conns.push(a);
+      // Peer.stall = n : les n prochaines connexions restent sans réponse, sans erreur
+      // (pas de relais TURN entre deux réseaux fermés)
+      if (Peer.stall > 0) {
+        Peer.stall--;
+        return a;
+      }
       setTimeout(() => {
         const target = peers.get(id);
         if (!target) return this.emit("error", { type: "peer-unavailable" });

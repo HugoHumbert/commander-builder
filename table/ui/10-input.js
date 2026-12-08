@@ -422,6 +422,12 @@ const isLand = (c, side) => {
 // Emplacement libre : les terrains se rangent en bas, le reste en haut.
 // Place libre sur mon champ de bataille ; plus le plateau est dézoomé, plus la grille est serrée.
 function freeSpot(c, used, side) {
+  // d'abord : à la suite des cartes du même type (17-arrange.js)
+  const ts = typeSpot(c, used, side);
+  if (ts) {
+    if (used) used.push(ts);
+    return { x: ts.x, y: ts.y };
+  }
   const m = me(),
     z = bz * pzOf(myId),
     taken = (

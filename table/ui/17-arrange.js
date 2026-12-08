@@ -222,15 +222,16 @@ function arrange(mode) {
     items: us.map((u) => ({ cid: u.id, x: pos[u.id].x, y: pos[u.id].y })),
   });
 }
-// Mode retenu (clé cmdtable-arrange) : le bouton et la touche O rangent directement ainsi ;
-// la flèche du bouton (ou le menu du champ de bataille) en change, et range aussitôt.
-let arrMode = store("cmdtable-arrange") === "keep" ? "keep" : "type";
+// Mode retenu (clé cmdtable-arrange, « keep » par défaut : la disposition du joueur) : le
+// bouton et la touche O rangent directement ainsi ; la flèche du bouton (ou le menu du champ
+// de bataille) en change, et range aussitôt.
+let arrMode = store("cmdtable-arrange") === "type" ? "type" : "keep";
 const ARR_MODES = {
   type: "par type",
   keep: "en gardant ma disposition",
 };
 function arrangeAs(mode) {
-  arrMode = mode === "keep" ? "keep" : "type";
+  arrMode = mode === "type" ? "type" : "keep";
   store("cmdtable-arrange", arrMode);
   arrange(arrMode);
   render();
@@ -248,4 +249,95 @@ const arrItems = (long) =>
   ]);
 function openArrangeMenu(x, y) {
   showMenu([{ h: "Mode de rangement" }, ...arrItems(false)], x, y);
+}
+
+/* Place d'une nouvelle carte : à la suite des cartes du même type déjà en jeu (même rangée,
+   juste après la dernière, alignée par le bas), pour garder la disposition choisie par le
+   joueur ou laissée par un rangement. Sans carte de ce type (ni, pour un artefact ou un
+   enchantement, d'autre permanent non-terrain non-créature), renvoie null : freeSpot
+   reprend son placement habituel. used : places de la même salve ({ x, y, w, h, k }). */
+function typeSpot(c, used, side) {
+  if (!me()) return null;
+  const card = c
+      ? Object.assign({}, c, side == null ? {} : { side: side })
+      : null,
+    k = card ? arrKind(card) : 0,
+    us = arrUnits();
+  us.forEach((u) => (u.k = arrKind(u.c)));
+  const boxes = us
+    .map((u) => ({
+      x: u.c.x + u.ox,
+      y: u.top,
+      w: u.w,
+      h: u.h,
+      k: u.k,
+    }))
+    .concat(
+      (used || []).map((p) => ({
+        x: p.x,
+        y: p.y,
+        w: p.w || ARR.w,
+        h: p.h || ARR.h,
+        k: p.k,
+      })),
+    );
+  const same = boxes.filter((b) => b.k === k),
+    grp = same.length
+      ? same
+      : k > 0 && k < 9
+        ? boxes.filter((b) => b.k > 0 && b.k < 9)
+        : [];
+  if (!grp.length) return null;
+  // taille de la nouvelle carte : celle d'une carte du même type, droite et sans attache
+  const plain = us.filter((u) => !u.c.tapped && Math.abs(u.oy) < 0.05),
+    ref = plain.find((u) => u.k === k) || plain[0],
+    w = ref ? ref.w : ARR.w,
+    h = ref ? ref.hc : ARR.h;
+  const rows = arrRows(
+      grp.map((b) => ({
+        b: b,
+        bot: b.y + b.h,
+        hc: b.h,
+        top: b.y,
+        cx: b.x + b.w / 2,
+      })),
+    ),
+    // les terrains : la rangée du bas est la dernière ; sinon, la plus basse aussi
+    last = rows[rows.length - 1],
+    tail = last.items[last.items.length - 1].b,
+    y = tail.y + tail.h - h,
+    gap = ARR.gx + (tail.k !== k ? ARR.gk : 0);
+  const free = (x, y) =>
+    x >= ARR.l - 0.01 &&
+    x + w <= ARR.r + 0.01 &&
+    y >= 0 &&
+    y + h <= 100 &&
+    !boxes.some(
+      (b) =>
+        x < b.x + b.w - 0.01 &&
+        b.x < x + w - 0.01 &&
+        y < b.y + b.h - 0.01 &&
+        b.y < y + h - 0.01,
+    );
+  const at = (x, y) => ({
+    x: +x.toFixed(2),
+    y: +y.toFixed(2),
+    w: w,
+    h: h,
+    k: k,
+  });
+  // 1. juste après la dernière carte du type
+  let x = tail.x + tail.w + gap;
+  if (free(x, y)) return at(x, y);
+  // 2. après la dernière carte de cette rangée, quel que soit son type
+  const band = boxes.filter((b) => b.y < y + h && y < b.y + b.h);
+  x = Math.max(...band.map((b) => b.x + b.w)) + gap;
+  if (free(x, y)) return at(x, y);
+  // 3. rangée suivante (au-dessus pour les terrains, en dessous sinon), de gauche à droite
+  const top = Math.min(...band.map((b) => b.y)),
+    bot = Math.max(...band.map((b) => b.y + b.h)),
+    y2 = k === 9 ? top - ARR.gy - h : bot + ARR.gy;
+  for (x = ARR.l; x + w <= ARR.r; x += w + ARR.gx)
+    if (free(x, y2)) return at(x, y2);
+  return null;
 }

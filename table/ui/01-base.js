@@ -114,6 +114,7 @@ let raf = 0,
   paused = false,
   retry = 0,
   retryT = 0,
+  stuckN = 0,
   lastPong = 0,
   saveT = 0,
   logSig = "",
@@ -159,12 +160,12 @@ function shuffled(a) {
   }
   return a;
 }
-function toast(m) {
+function toast(m, ms) {
   const t = $("#toast");
   t.textContent = m;
   t.style.display = "block";
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => (t.style.display = "none"), 3600);
+  toast.t = setTimeout(() => (t.style.display = "none"), ms || 3600);
 }
 function store(k, v) {
   try {

@@ -4,7 +4,9 @@
 "use strict";
 /* ---------- Réseau (pair-à-pair, l'hôte fait autorité sur l'ordre des actions) ---------- */
 function setStatus(t) {
-  $("#status").textContent = t;
+  const s = $("#status");
+  s.textContent = t;
+  s.title = t === STUCK_TXT ? STUCK_HELP : t;
 }
 function bcast(msg, except) {
   conns.forEach((c) => {
@@ -172,24 +174,56 @@ function startJoin(c) {
   enterApp();
   connectHost();
 }
+// Une connexion qui ne s'ouvre pas en CONN_MS est abandonnée puis relancée : sans relais
+// TURN, deux réseaux trop fermés (4G, VPN, wifi d'entreprise) ne se joignent jamais, et
+// PeerJS ne signale alors aucune erreur. Après deux échecs : statut court STUCK_TXT, et
+// l'explication STUCK_HELP en infobulle et en message (le statut est masqué sur écran étroit).
+let CONN_MS = 15000;
+const STUCK_TXT = "Connexion impossible pour l'instant, nouvel essai…",
+  STUCK_HELP =
+    "La connexion directe avec l'hôte n'aboutit pas. Un réseau trop fermé (4G, VPN, wifi d'entreprise ou d'école) peut la bloquer : essaie un autre réseau, coupe le VPN, ou demande à un autre joueur d'héberger. Nouvel essai en continu.";
+function connFail(p) {
+  if (peer !== p || retryT) return;
+  stuckN++;
+  if (!paused) {
+    setStatus(stuckN >= 2 ? STUCK_TXT : "L'hôte ne répond pas, nouvel essai…");
+    if (stuckN % 4 === 2) toast(STUCK_HELP, 12000);
+  }
+  lostHost(p, true);
+  try {
+    p.destroy();
+  } catch (e) {}
+}
 function connectHost() {
   if (left || ended) return;
   setStatus(
     paused
       ? PAUSE_TXT
-      : retry
-        ? "Reconnexion à la table…"
-        : "Connexion à la table…",
+      : stuckN >= 2
+        ? STUCK_TXT
+        : retry
+          ? "Reconnexion à la table…"
+          : "Connexion à la table…",
   );
-  if (peer)
+  // l'ancien pair n'est plus « peer » avant sa destruction : ses événements de fermeture
+  // ne relancent pas un second essai
+  const old = peer;
+  peer = null;
+  if (old)
     try {
-      peer.destroy();
+      old.destroy();
     } catch (e) {}
   const p = (peer = new Peer());
+  let opened = false;
+  setTimeout(() => {
+    if (!opened) connFail(p);
+  }, CONN_MS);
   p.on("open", () => {
     const hc = (hostConn = p.connect(PREFIX + code, { reliable: true }));
     hc.on("open", () => {
+      opened = true;
       retry = 0;
+      stuckN = 0;
       lastPong = Date.now();
       setStatus("Connecté");
       if (paused) {
@@ -199,8 +233,9 @@ function connectHost() {
       hc.send({ t: "hello", pid: myId });
     });
     hc.on("data", clientData);
-    hc.on("close", () => lostHost(p));
-    hc.on("error", () => lostHost(p));
+    // échec de la négociation (ICE) avant l'ouverture : même cas qu'une connexion muette
+    hc.on("close", () => (opened ? lostHost(p) : connFail(p)));
+    hc.on("error", () => (opened ? lostHost(p) : connFail(p)));
   });
   p.on("error", (e) => {
     if (peer !== p) return;
@@ -339,6 +374,7 @@ function enterApp() {
   ended = false;
   paused = false;
   retry = 0;
+  stuckN = 0;
   myId = pickId(code);
   beat();
   try {

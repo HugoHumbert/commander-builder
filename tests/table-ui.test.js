@@ -2505,6 +2505,32 @@ describe("multijoueur", () => {
     assert.ok(guest.$("#lrejoin").hidden);
   });
 
+  test("régression : une connexion à l'hôte qui ne répond jamais est relancée, avec un message clair", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const g = await open({ hub, editor: DECK, ...proxyFolder() });
+    g.run("CONN_MS = 300");
+    hub.stall = 2;
+    g.$("#lname").value = "Bob";
+    g.$("#lcode").value = code;
+    g.$("#ljoin").click();
+    assert.equal(g.$("#status").textContent, "Connexion à la table…");
+    // après deux essais sans réponse : l'explication probable, et on réessaie toujours
+    await waitFor(() => /impossible/.test(g.$("#status").textContent), {
+      msg: "statut après deux essais",
+      timeout: 10000,
+    });
+    assert.match(g.$("#status").title, /VPN/);
+    assert.match(g.$("#toast").textContent, /VPN/);
+    assert.equal(g.$("#toast").style.display, "block");
+    await waitFor(() => g.$("#status").textContent === "Connecté", {
+      msg: "troisième essai",
+      timeout: 15000,
+    });
+    await waitFor(() => host.run("conns.length") === 1, { msg: "chez l'hôte" });
+    assert.equal(g.run("stuckN"), 0);
+  });
+
   test("un joueur dont la connexion tombe est compté hors ligne", async () => {
     const hub = makeHub();
     const { t: host, code } = await seated({ hub });
