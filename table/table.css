@@ -608,10 +608,6 @@ body.side.eqgrid #mine {
 #handbar .card:first-child {
   margin-left: 0;
 }
-#handbar .card:hover {
-  transform: translateY(-12px);
-  z-index: 5;
-}
 #handbar .hint {
   color: var(--mute);
   font-size: 12px;

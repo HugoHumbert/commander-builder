@@ -35,7 +35,11 @@ function handHover(x, y, t) {
   if (el && $("#menu").style.display === "block") return;
   handLift = id;
   $$("#handbar .card.lift").forEach((c) => c.classList.remove("lift"));
-  if (!el) return;
+  if (!el) {
+    // la carte redescend : son aperçu se ferme avec elle
+    if (hover && hover.closest && hover.closest("#handbar")) hidePreview();
+    return;
+  }
   el.classList.add("lift");
   if (hover === el) return;
   hover = el;
@@ -265,7 +269,9 @@ function showPreview(el) {
 document.addEventListener("mouseover", (e) => {
   const el = e.target.closest ? e.target.closest(".card[data-cid]") : null;
   // dans la main, c'est handHover qui choisit la carte
-  if (el && el.closest("#handbar") && handLift) return;
+  // (même quand aucune n'est soulevée : sur le dépassement incliné d'une carte du bord,
+  // hors de sa place au repos, ouvrir l'aperçu sans la soulever serait incohérent)
+  if (el && el.closest("#handbar")) return;
   if (!el || (drag && drag.moved) || $("#menu").style.display === "block") {
     hidePreview();
     return;

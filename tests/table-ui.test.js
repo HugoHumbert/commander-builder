@@ -1161,6 +1161,53 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     assert.deepEqual(lifted(), []);
   });
 
+  test("régression : aucune règle :hover ne redresse une carte de la main (elle échappait à la souris et vibrait)", async () => {
+    const css = require("fs").readFileSync(
+      require("path").join(__dirname, "..", "table", "table.css"),
+      "utf8",
+    );
+    // la carte au repos est inclinée (éventail) : la redresser au survol la retire de
+    // sous la souris au bord de la main, puis elle revient, et ainsi de suite
+    const bad = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(
+      ([, sel, body]) =>
+        /#handbar[^,]*\.card[^,]*:hover/.test(sel) && /transform/.test(body),
+    );
+    assert.deepEqual(
+      bad.map(([, sel]) => sel.trim()),
+      [],
+    );
+  });
+
+  test("régression : au bord de la main, la partie inclinée d'une carte n'ouvre pas l'aperçu sans la soulever", async () => {
+    const { t } = await rules();
+    const hb = t.$("#handbar"),
+      cards = t.$$("#handbar .card[data-cid]");
+    hb.getBoundingClientRect = () => ({
+      left: 0,
+      right: 1000,
+      top: 500,
+      bottom: 640,
+      width: 1000,
+      height: 140,
+    });
+    cards.forEach((el, i) => {
+      Object.defineProperty(el, "offsetLeft", { value: 100 + i * 60 });
+      Object.defineProperty(el, "offsetWidth", { value: 100 });
+    });
+    const last = cards[cards.length - 1],
+      x = 100 + (cards.length - 1) * 60 + 100 + 10;
+    // la souris est sur le dépassement incliné de la dernière carte, hors de sa place
+    // au repos : handHover ne la soulève pas, mouseover ne doit pas la survoler non plus
+    t.run(
+      `handHover(${x}, 520, document.querySelector('#handbar .card[data-cid="${last.dataset.cid}"]'))`,
+    );
+    t.run(
+      `document.querySelector('#handbar .card[data-cid="${last.dataset.cid}"]').dispatchEvent(new MouseEvent("mouseover", { bubbles: true }))`,
+    );
+    assert.equal(t.$$("#handbar .card.lift").length, 0);
+    assert.equal(t.run("hover && hover.dataset.cid"), null);
+  });
+
   test("les PV perdus d'affilée sont cumulés à côté du total", async () => {
     const { t, me } = await rules();
     await t.act({ type: "life", pid: me, d: -3 });
