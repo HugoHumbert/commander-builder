@@ -385,6 +385,12 @@ document.addEventListener("click", (e) => {
     hurry(hb.dataset.hurry);
     return;
   }
+  const arb = t.closest("[data-arrange]");
+  if (arb) {
+    const r = arb.getBoundingClientRect();
+    openArrangeMenu(r.left, r.bottom + 2);
+    return;
+  }
   const pzb = t.closest("[data-pzoom]");
   if (pzb) {
     setPz(pzb.dataset.pzoom, 1);

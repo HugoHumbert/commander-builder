@@ -1041,6 +1041,7 @@ function ctx(t, x, y) {
           () => act({ type: "untapAll", pid: myId }),
           "U",
         ],
+        ...arrItems(true),
         [
           "Tout sélectionner",
           () => {

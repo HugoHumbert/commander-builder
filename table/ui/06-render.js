@@ -508,6 +508,18 @@ function boardEl(p, mine) {
           ico("hourglass"),
         ),
     stTags,
+    mine && me()
+      ? h(
+          "button",
+          {
+            class: "more arrange",
+            "data-arrange": p.id,
+            title: "Ranger mes cartes (par type, ou en gardant ma disposition)",
+            "aria-label": "Ranger mes cartes",
+          },
+          ico("arrange"),
+        )
+      : null,
     pzoom[p.id]
       ? h(
           "button",
