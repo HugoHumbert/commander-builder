@@ -143,7 +143,12 @@ function groupKey(ids, all) {
     return;
   }
   const g = Core.grpMembers(S, c).map((x) => x.id);
-  if (g.length > 1) act({ type: "ungroup", cids: all ? g : [g[0]] });
+  // dans une pile de cartes différentes, c'est la carte visée qui sort
+  if (g.length > 1)
+    act({
+      type: "ungroup",
+      cids: all ? g : [Core.grpMixed(c) ? c.id : g[0]],
+    });
   else {
     const tw = twinsOf(c);
     if (tw.length) act({ type: "group", cids: [c.id].concat(tw) });
@@ -155,6 +160,17 @@ function grpItems(c, gIds) {
   const tw = twinsOf(c),
     n = gIds.length,
     out = [];
+  if (n > 1 && Core.grpMixed(c))
+    return [
+      { h: "Groupe de " + n + " cartes" },
+      [
+        "Sortir cette carte du groupe",
+        () => act({ type: "ungroup", cids: [c.id] }),
+        "X",
+      ],
+      ["Dégrouper tout", () => act({ type: "ungroup", cids: gIds }), "Maj+X"],
+      "-",
+    ];
   if (n > 1) {
     out.push(
       { h: "Groupe de " + n + " cartes identiques" },
@@ -269,6 +285,18 @@ function openCardMenu(c, x, y, view) {
         ["Engager", () => act({ type: "tap", cids: group, v: true }), "T"],
         ["Dégager", () => act({ type: "tap", cids: group, v: false })],
         ["Grouper les cartes identiques", () => groupKey(group, false), "X"],
+        [
+          "Grouper toute la sélection (cartes différentes)",
+          // la carte du clic droit reste au-dessus de la pile
+          () => {
+            act({
+              type: "group",
+              mix: true,
+              cids: [c.id].concat(group.filter((id) => id !== c.id)),
+            });
+            clearSel();
+          },
+        ],
       ]
         .concat(
           bulkItems(group, " — " + group.length + " cartes"),

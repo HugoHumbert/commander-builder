@@ -36,14 +36,19 @@ function arrUnits() {
     const lead = c.grp ? Core.grpLead(S, c) : c;
     if (seen.has(lead.id)) return;
     seen.add(lead.id);
-    const atts = Core.attachedTo(S, lead.id).filter(
-      (x) => x.ctrl === lead.ctrl && mine.has(x.id),
-    );
+    // une pile (cartes différentes) : toutes ses cartes et leurs attaches sont visibles
+    const under = Core.grpMixed(lead)
+        ? Core.grpMembers(S, lead).filter((x) => x !== lead)
+        : [],
+      atts = [lead]
+        .concat(under)
+        .flatMap((h) => Core.attachedTo(S, h.id))
+        .filter((x) => x.ctrl === lead.ctrl && mine.has(x.id));
     let u = null;
     if (laid) {
       const el = (x) => bf.querySelector('.card[data-cid="' + x.id + '"]'),
         host = el(lead),
-        els = [host, ...atts.map(el)].filter(Boolean);
+        els = [host, ...under.map(el), ...atts.map(el)].filter(Boolean);
       if (host) {
         let l = Infinity,
           t = Infinity,
@@ -71,7 +76,7 @@ function arrUnits() {
       }
     }
     if (!u) {
-      const k = atts.length;
+      const k = atts.length + Math.min(under.length, GPILE_MAX);
       u = { w: ARR.w + 1.2 * k, h: ARR.h + 5 * k, ox: 0, oy: -5 * k };
     }
     u.id = lead.id;

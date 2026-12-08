@@ -957,6 +957,11 @@ body.picking .bf .card[data-cid]:hover {
     6px 6px 0 0 #fff3,
     0 4px 10px #0008;
 }
+/* pile de cartes différentes : chacune dépasse vers le haut, son nom visible */
+.bf .card.gpile {
+  margin-top: calc(var(--gi, 0) * var(--cw) * -0.2);
+  margin-left: calc(var(--gi, 0) * var(--cw) * 0.05);
+}
 .card .gcount {
   position: absolute;
   right: -7px;

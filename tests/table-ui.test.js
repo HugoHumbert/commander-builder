@@ -2950,6 +2950,58 @@ describe("groupes de cartes identiques", () => {
     await t.painted();
     assert.equal(t.$$(".bf .card[data-cid^='g']").length, 3);
   });
+
+  test("des cartes différentes sélectionnées se groupent en une pile où chacune reste visible", async () => {
+    const { t } = await seated();
+    const me = t.run("myId");
+    const toks = [
+      ["t0", "Treasure", "Token Artifact — Treasure"],
+      ["t1", "Clue", "Token Artifact — Clue"],
+      ["t2", "Food", "Token Artifact — Food"],
+    ];
+    for (const [id, name, tl] of toks)
+      await t.act({
+        type: "token",
+        pid: me,
+        card: { id, name, tl, x: 5 + 10 * +id[1], y: 40 },
+      });
+    await t.painted();
+    t.run(`["t0", "t1", "t2"].forEach((id) => sel.add(id)); render()`);
+    await t.painted();
+    t.rightClick(t.$('.bf .card[data-cid="t1"]'));
+    t.clickMenu("Grouper toute la sélection (cartes différentes)");
+    await waitFor(() => t.run("Core.grpMixed(S.cards.t0)"), { msg: "pile" });
+    await t.painted();
+    // toutes visibles, celle du clic droit au-dessus avec le compte, les autres décalées
+    const el = (id) => t.$(`.bf .card[data-cid="${id}"]`);
+    assert.ok(
+      ["t0", "t1", "t2"].every((id) => el(id)),
+      "trois cartes affichées",
+    );
+    assert.equal(el("t1").querySelector(".gcount").textContent, "×3");
+    assert.ok(!el("t0").querySelector(".gcount"));
+    assert.ok(el("t0").classList.contains("gpile"));
+    assert.notEqual(el("t0").style.getPropertyValue("--gi"), "0");
+    assert.equal(el("t1").style.getPropertyValue("--gi"), "0");
+    assert.ok(
+      !el("t1").classList.contains("grouped"),
+      "pas l'ombre d'une pile identique",
+    );
+    // un clic engage toute la pile
+    press(t, el("t2"));
+    await waitFor(
+      () => t.run(`["t0","t1","t2"].every((id) => S.cards[id].tapped)`),
+      { msg: "pile engagée" },
+    );
+    // clic droit sur une carte du dessous : c'est elle qui sort
+    t.rightClick(el("t0"));
+    assert.equal(t.$("#menu .mh").textContent, "Groupe de 3 cartes");
+    t.clickMenu("Sortir cette carte du groupe");
+    await waitFor(() => !t.run("S.cards.t0.grp"), { msg: "t0 sortie" });
+    assert.ok(t.run("Core.grpMixed(S.cards.t2)"));
+    await t.painted();
+    assert.equal(el("t1").querySelector(".gcount").textContent, "×2");
+  });
 });
 
 describe("tour suivant", () => {

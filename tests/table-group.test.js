@@ -193,3 +193,45 @@ describe("groupes et attaches", () => {
     );
   });
 });
+
+describe("groupes de cartes au choix (pile)", () => {
+  test("des cartes différentes se groupent en pile, bougent et s'engagent ensemble", () => {
+    const s = table(2);
+    act(s, "p1", { type: "group", cids: ["p1-a", "g0", "g1"], mix: true });
+    assert.deepEqual(grp(s, "g0"), ["g0", "g1", "p1-a"]);
+    assert.ok(Core.grpMixed(s.cards["p1-a"]));
+    assert.equal(
+      Core.grpLead(s, s.cards.g0).id,
+      "p1-a",
+      "la carte choisie en dessus",
+    );
+    assert.match(lastLog(s), /J1 groupe 3 cartes : Ours, Goblin, Goblin\./);
+    // pas de signature commune : un marqueur ou un engagement ne défait rien
+    act(s, "p1", { type: "counter", cid: "g0", k: "+1/+1", d: 1 });
+    act(s, "p1", { type: "tap", cids: ["g1"], v: true });
+    assert.equal(grp(s, "g0").length, 3);
+    assert.ok(["p1-a", "g0", "g1"].every((id) => s.cards[id].tapped));
+    act(s, "p1", { type: "pos", cid: "g1", x: 30, y: 40 });
+    assert.ok(["p1-a", "g0", "g1"].every((id) => s.cards[id].x === 30));
+    // sortir une carte, puis tout dégrouper
+    act(s, "p1", { type: "ungroup", cids: ["p1-a"] });
+    assert.match(lastLog(s), /J1 sort Ours de son groupe\./);
+    assert.deepEqual(grp(s, "g0"), ["g0", "g1"]);
+    act(s, "p1", { type: "ungroup", cids: ["g0", "g1"] });
+    assert.match(lastLog(s), /J1 dégroupe 2 cartes\./);
+    assert.equal(s.cards.g0.grp, null);
+  });
+
+  test("une pile garde un seul contrôleur et laisse les attaches à leur créature", () => {
+    const s = table(2);
+    act(s, "p1", { type: "attach", cid: "g1", to: "p1-a" });
+    act(s, "p1", { type: "group", cids: ["g0", "g1", "p1-a"], mix: true });
+    assert.deepEqual(grp(s, "g0"), ["g0", "p1-a"]);
+    assert.equal(s.cards.g1.grp, null);
+    assert.equal(s.cards.g1.att, "p1-a");
+    // une seule carte valable : rien
+    const n = s.log.length;
+    act(s, "p1", { type: "group", cids: ["g1"], mix: true });
+    assert.equal(s.log.length, n);
+  });
+});

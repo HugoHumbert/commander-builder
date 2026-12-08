@@ -408,6 +408,11 @@ const Core = (function () {
       .map((id) => s.cards[id])
       .filter((x) => x && x.grp === c.grp);
   }
+  // groupe choisi par le joueur (cartes différentes, clé « m:… ») : pas de signature commune,
+  // et la table montre toutes ses cartes en pile
+  function grpMixed(c) {
+    return !!(c && typeof c.grp === "string" && c.grp.indexOf("m:") === 0);
+  }
   function grpLead(s, c) {
     const m = grpMembers(s, c);
     return m[m.length - 1] || c;
@@ -466,7 +471,7 @@ const Core = (function () {
         const m = by[g],
           sig = grpSig(m[m.length - 1]);
         m.forEach((c) => {
-          if (grpSig(c) !== sig) {
+          if (!grpMixed(c) && grpSig(c) !== sig) {
             c.grp = null;
             setPos(c, c.x + 9, c.y);
           }
@@ -1159,11 +1164,35 @@ const Core = (function () {
           .map((id) => s.cards[id])
           .filter((c) => c && c.zone === "battlefield");
         if (!cs.length) break;
-        const lead = cs[0],
-          sig = grpSig(lead),
+        const lead = cs[0];
+        if (a.mix) {
+          // pile de cartes au choix : même contrôleur, pas d'attache (elle suit sa créature)
+          const m = cs.filter((c) => c.ctrl === lead.ctrl && !c.att);
+          if (m.length < 2 || lead.att) break;
+          const g = "m:" + lead.id;
+          m.forEach((c) => {
+            c.grp = g;
+            setPos(c, lead.x, lead.y);
+            if (c !== lead) toFront(s, c);
+          });
+          toFront(s, lead);
+          m.forEach((c) => stackAtt(s, c));
+          say(
+            s,
+            a,
+            who +
+              " groupe " +
+              m.length +
+              " cartes : " +
+              m.map((c) => shown(c)).join(", ") +
+              ".",
+          );
+          break;
+        }
+        const sig = grpSig(lead),
           m = cs.filter((c) => c.ctrl === lead.ctrl && grpSig(c) === sig);
         if (m.length < 2) break;
-        const g = lead.grp || lead.id;
+        const g = grpMixed(lead) ? lead.id : lead.grp || lead.id;
         m.forEach((c) => {
           c.grp = g;
           setPos(c, lead.x, lead.y);
@@ -1190,7 +1219,8 @@ const Core = (function () {
           .filter((c) => c && c.grp && c.zone === "battlefield");
         if (!cs.length) break;
         const all = grpMembers(s, cs[0]),
-          whole = cs.length >= all.length;
+          whole = cs.length >= all.length,
+          mixed = grpMixed(cs[0]);
         cs.forEach((c, i) => {
           c.grp = null;
           // posées à côté du groupe, une largeur de carte plus loin (8 par rangée)
@@ -1203,13 +1233,19 @@ const Core = (function () {
           s,
           a,
           who +
-            (whole
-              ? " dégroupe les " + cs.length + " × " + shown(cs[0]) + "."
-              : " sort " +
-                pl(cs.length, "carte") +
-                " " +
-                shown(cs[0]) +
-                " de son groupe."),
+            (mixed
+              ? whole
+                ? " dégroupe " + pl(cs.length, "carte") + "."
+                : " sort " +
+                  cs.map((c) => shown(c)).join(", ") +
+                  " de son groupe."
+              : whole
+                ? " dégroupe les " + cs.length + " × " + shown(cs[0]) + "."
+                : " sort " +
+                  pl(cs.length, "carte") +
+                  " " +
+                  shown(cs[0]) +
+                  " de son groupe."),
         );
         break;
       }
@@ -2034,6 +2070,7 @@ const Core = (function () {
     grpMembers: grpMembers,
     grpLead: grpLead,
     grpSig: grpSig,
+    grpMixed: grpMixed,
     pl: pl,
     expandGrp: expandGrp,
   };

@@ -63,6 +63,8 @@ function smallLand(c, hosts) {
   );
 }
 // Ordre des tours en partant de moi (spectateur : du premier joueur)
+// pile : au-delà de ce rang, les cartes du dessous ne s'écartent plus
+const GPILE_MAX = 6;
 function turnSeq() {
   const o = S.order,
     i = o.indexOf(myId);
@@ -197,14 +199,16 @@ function cardEl(c, o) {
       ),
     );
   if (o.bf && o.n > 1) {
-    e.classList.add("grouped");
+    if (!o.mix) e.classList.add("grouped");
     e.append(
       h(
         "span",
         {
           class: "gcount",
-          title:
-            o.n + " cartes identiques groupées (clic droit : sortir du groupe)",
+          title: o.mix
+            ? o.n + " cartes groupées (clic droit : sortir du groupe)"
+            : o.n +
+              " cartes identiques groupées (clic droit : sortir du groupe)",
         },
         "×" + o.n,
       ),
@@ -572,14 +576,28 @@ function boardEl(p, mine) {
       const c = S.cards[id];
       if (c && c.att) hosts[c.att] = true;
     });
+  // une pile (groupe de cartes différentes) montre toutes ses cartes, en éventail
+  // vers le haut derrière celle du dessus (--gi = rang sous elle)
+  const gseen = {};
   z.battlefield.forEach((id) => {
     const c = S.cards[id];
-    if (!c || (c.grp && gl[c.grp] !== id)) return;
+    const mix = Core.grpMixed(c);
+    if (!c || (c.grp && gl[c.grp] !== id && !mix)) return;
+    const lead = !c.grp || gl[c.grp] === id;
     const e = cardEl(c, {
       bf: true,
       peek: c.ctrl === myId,
-      n: c.grp ? gn[c.grp] : 0,
+      n: c.grp && lead ? gn[c.grp] : 0,
+      mix: mix,
     });
+    if (mix) {
+      gseen[c.grp] = (gseen[c.grp] || 0) + 1;
+      e.classList.add("gpile");
+      e.style.setProperty(
+        "--gi",
+        Math.min(GPILE_MAX, gn[c.grp] - gseen[c.grp]),
+      );
+    }
     if (small && smallLand(c, hosts)) e.classList.add("sland");
     bf.append(e);
   });
