@@ -237,17 +237,10 @@ function arrangeAs(mode) {
 }
 const arrItems = (long) =>
   [
-    [
-      "type",
-      long
-        ? "Ranger par type (créatures, autres permanents, terrains)"
-        : "Par type : créatures, autres permanents, terrains",
-    ],
+    ["type", long ? "Ranger par type" : "Par type"],
     [
       "keep",
-      long
-        ? "Ranger en gardant ma disposition"
-        : "Garder ma disposition, en plus propre",
+      long ? "Ranger en gardant ma disposition" : "Garder ma disposition",
     ],
   ].map(([m, label]) => [
     (m === arrMode ? "✓ " : "") + label,
