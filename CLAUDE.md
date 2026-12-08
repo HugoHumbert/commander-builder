@@ -1,19 +1,36 @@
 # CLAUDE.md
 
-Éditeur de decks MTG Commander orienté **proxys / reskins**, en un seul fichier HTML autonome. Le README décrit les fonctionnalités côté utilisateur.
+Éditeur de decks MTG Commander orienté **proxys / reskins**, sans build : des pages HTML, leurs CSS et des scripts classiques. Une table de jeu multijoueur l'accompagne. Le README décrit les fonctionnalités côté utilisateur.
 
 ## Structure
 
-- `editeur-deck-commander.html` : toute l'application (CSS + HTML + JS vanilla, sans build ni dépendance). Le script est découpé en sections `/* ===== nom ===== */` : i18n, state, Scryfall, helpers, rendu, aperçu, autocomplétion, filtre, groupes, légalité, import/export, sauvegarde rapide, image du proxy, prompt, init.
-- `tests/` : tests de non-régression (Node `node:test` + jsdom). Ils chargent le vrai fichier HTML.
-  - `helpers.js` : `openApp({ stored, setup, idb })` ouvre l'app avec un faux Scryfall et un état localStorage initial. `idb` est une `Map` qui sert de faux IndexedDB : passer la même `Map` à deux `openApp` simule un rechargement de la page. Contient aussi `deckState()`, `dropEvent()`, `answerPrompt()`, `pressCtrl()`, ainsi que `fakeDir()` et `fakeFile()` qui simulent les handles de fichiers de Chrome.
-  - `fixtures/cards.js` : cartes au format Scryfall utilisées par le faux Scryfall.
-- `table-de-jeu-commander.html` : table de jeu multijoueur (voir « Table de jeu » plus bas), elle aussi en un seul fichier. Seule dépendance : PeerJS, chargé depuis un CDN.
-  - `tests/table-helpers.js` : `openTable({ hub, editor, idb, local, setup, query })` ouvre la table ; `makeHub()` renvoie un faux `Peer` en mémoire (le même hub passé à plusieurs `openTable` = même table) ; `loadCore()` charge le moteur de règles seul.
-  - `tests/table-core.test.js` (règles, sans DOM) et `tests/table-ui.test.js` (plateau, menus, decks de l'éditeur, multijoueur).
-- `index.html` : page d'accueil du site GitHub Pages (https://hugohumbert.github.io/commander-builder/), publié automatiquement depuis `main` ; `.nojekyll` désactive le traitement Jekyll. Pousser sur `main` met donc le site en ligne à jour.
-- `icon.svg` (favicon des trois pages) et `icon-180.png` (écran d'accueil iOS, rendu depuis le SVG dans Chromium : le régénérer si le SVG change).
-- `README.md` : doc utilisateur, en français. À mettre à jour quand une fonctionnalité ou le format JSON change.
+Sans build ni dépendance : du HTML, du CSS et des **scripts classiques** (pas de modules ES, qui ne se chargent pas en `file://`). Chaque page charge ses scripts dans l'ordre de ses balises `<script src>` ; ils **partagent la portée globale** (fonctions, `const`, `let` de premier niveau). Conséquences :
+
+- un fichier ne peut appeler, **au chargement**, qu'une fonction d'un fichier précédent (dans une fonction appelée plus tard, tout est visible) ;
+- un nouveau fichier s'ajoute dans la page **et** se range dans l'ordre (préfixe numérique) ;
+- deux fichiers ne peuvent pas déclarer le même nom de premier niveau.
+
+| Fichier                              | Contenu                                                                                                                                                                                                                                             |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `editeur-deck-commander.html`        | balisage de l'éditeur de decks                                                                                                                                                                                                                      |
+| `editor/editor.css`                  | styles de l'éditeur                                                                                                                                                                                                                                 |
+| `editor/01-i18n.js` … `10-main.js`   | script de l'éditeur, un fichier par domaine (textes, état, Scryfall, rendu, aperçu, decks et légalité, import / export et sauvegarde rapide, image du proxy, démarrage)                                                                             |
+| `table-de-jeu-commander.html`        | balisage de la table de jeu multijoueur (voir « Table de jeu »), PeerJS depuis un CDN                                                                                                                                                               |
+| `table/table.css`                    | styles de la table (thème « table de taverne » en fin de fichier)                                                                                                                                                                                   |
+| `table/core.js`                      | moteur de règles `Core`, pur, sans DOM, chargé seul par les tests                                                                                                                                                                                   |
+| `table/ui/01-base.js` … `17-main.js` | interface de la table : base et état, stockage, sons, réseau, effets, rendu, animations et zoom, curseurs, survol et aperçu, entrées (glisser, clics, placement), menus, combat, menus des cartes, clavier, fenêtres, chargement de deck, démarrage |
+| `index.html`                         | page d'accueil du site GitHub Pages (https://hugohumbert.github.io/commander-builder/), publié depuis `main` ; `.nojekyll` désactive Jekyll. Pousser sur `main` met le site à jour.                                                                 |
+| `icon.svg`, `icon-180.png`           | favicon des trois pages ; écran d'accueil iOS, rendu depuis le SVG dans Chromium (à régénérer si le SVG change)                                                                                                                                     |
+| `README.md`                          | doc utilisateur, en français, à mettre à jour quand une fonctionnalité ou le format JSON change                                                                                                                                                     |
+
+Chaque fichier JS commence par une ligne qui dit ce qu'il contient. Pour trouver une fonction : `grep -rn "function nom" editor table`.
+
+Tests (`tests/`, Node `node:test` + jsdom) : ils chargent les vraies pages. `pageHtml(page)` (`helpers.js`) insère en ligne les CSS et scripts locaux de la page, que jsdom exécute alors dans l'ordre.
+
+- `helpers.js` : `openApp({ stored, setup, idb })` ouvre l'éditeur avec un faux Scryfall et un état localStorage initial. `idb` est une `Map` qui sert de faux IndexedDB : passer la même `Map` à deux `openApp` simule un rechargement. Contient aussi `deckState()`, `dropEvent()`, `answerPrompt()`, `pressCtrl()`, `fakeDir()` et `fakeFile()` (handles de fichiers de Chrome).
+- `fixtures/cards.js` : cartes au format Scryfall utilisées par le faux Scryfall.
+- `table-helpers.js` : `openTable({ hub, editor, idb, local, setup, query })` ouvre la table ; `makeHub()` renvoie un faux `Peer` en mémoire (le même hub passé à plusieurs `openTable` = même table) ; `loadCore()` charge `table/core.js` seul.
+- `table-core.test.js`, `table-combat.test.js`, `table-group.test.js` (règles, sans DOM) et `table-ui.test.js` (plateau, menus, decks de l'éditeur, multijoueur).
 
 ## Commandes
 
@@ -24,7 +41,7 @@ node --test tests/proxy-image.test.js   # un seul fichier
 npm run format       # prettier sur tout le projet
 ```
 
-Pour vérifier la syntaxe du script inline sans lancer les tests, `npm test` suffit : une erreur de syntaxe fait échouer tous les tests.
+Pour vérifier la syntaxe d'un script : `node --check table/ui/06-render.js` ; `npm test` échoue aussi entièrement sur une erreur de syntaxe.
 
 ## Conventions du code
 
@@ -50,7 +67,7 @@ Pour vérifier la syntaxe du script inline sans lancer les tests, `npm test` suf
 
 ## Table de jeu
 
-- Deux scripts dans le fichier : `#core` (objet `Core`, règles pures et déterministes : `Core.apply(state, action)`) et `#ui` (réseau, rendu, interactions). Interface en français seulement, sans `t()`.
+- `table/core.js` (objet `Core`, règles pures et déterministes : `Core.apply(state, action)`) et `table/ui/*.js` (réseau, rendu, interactions). Interface en français seulement, sans `t()`. Dans ce document, « le cœur » = `core.js`.
 - **Toute modification de la partie passe par `act({ type, … })`**. L'hôte applique l'action puis la diffuse ; les invités l'envoient à l'hôte et ne l'appliquent qu'à son retour. `Core` ne tire donc jamais d'aléa : l'ordre d'un mélange ou le résultat d'un dé est calculé par l'auteur de l'action et transmis dedans.
   - Conséquence : chez un invité, plusieurs `act` envoyés d'affilée voient tous **le même état**. Une salve qui calcule des positions (`freeSpot`) doit partager une liste `used` (`playCard(c, faceDown, side, used)`), sinon les cartes s'empilent au même endroit.
   - `hostData` remplace `a.by` par l'auteur de la connexion (`c.pid`) : les règles qui vérifient le propriétaire s'appuient sur `by`.
@@ -83,7 +100,7 @@ Pour vérifier la syntaxe du script inline sans lancer les tests, `npm test` suf
 - Curseurs des autres joueurs : hors de l'état et des actions, message réseau éphémère `cur` (`{ t: "cur", z }` vers l'hôte, `{ t: "cur", p, z }` relayé par l'hôte, qui prend l'auteur dans `c.pid`). `z` situe la souris **relativement à un élément** vu par tous (`{ a, v, fx, fy }`, `a` dans `CUR_ATTR` : `data-cid` d'une carte du champ de bataille, `data-pile`, `data-bf`, `data-head`), ou `{ a: "hand", i, n, fx }` au-dessus de sa main (`i` = carte soulevée, jamais son id). `curMove()` (au plus un envoi par `CUR_MS`), `curRecv()` valide avec `curOk()`, `placeCursors()` (appelé à la fin de `paint`) pose les `.rcur` et soulève la carte `.ob.lift` de l'éventail. Option `cmdtable-cursors` dans l'aide (`setCursors`).
 - Force / endurance : `card.pt` (et `pt2` pour l'autre face), `card.mod` (bonus permanent `{p, t}`) et `card.eot` (jusqu'à la fin du tour, effacé par l'action `turn`), modifiés par l'action `pt`. `Core.ptOf(c)` calcule la valeur affichée (imprimée + marqueurs + bonus) ; `ptBadge(c)` la dessine et `modsEl(c)` en détaille le calcul dans l'encadré `.pmods` de l'aperçu. `clean()` efface les bonus hors du champ de bataille. Les marqueurs +1/+1 et -1/-1 s'annulent dans l'action `counter`.
 - Valeur fixée : `c.fix = { p, t, eot }` (action `fixpt { cids, p, t, eot }` ou `{ cids, reset: true }`), remplace la valeur imprimée dans `ptOf` (qui renvoie `fixed`), marqueurs / bonus / équipements en plus ; effacée par `turn` si `eot`, et par `clean()`. Menu : `bulkItems` → `askFix()` ; pastille `.ptb.fix`.
-- Règles de type (`#core`) : `Core.faceTl(c)` (type de la face visible), `Core.isCreature(c)` (vaisseau : `counters.charge >= c.st` ; véhicule : `c.crew`, effacé par `turn`). Champs tirés de Scryfall au chargement (`eqbOf`, `stationOf`, `starTxt` près de `fetchCards`) : `mv` (valeur de mana), `eqb` (« +2/+0 » d'un équipement / aura), `st` (seuil de station), `stx` (phrase qui définit un `*`). `c.base` = valeur choisie pour `*` (action `base`).
+- Règles de type (`core.js`) : `Core.faceTl(c)` (type de la face visible), `Core.isCreature(c)` (vaisseau : `counters.charge >= c.st` ; véhicule : `c.crew`, effacé par `turn`). Champs tirés de Scryfall au chargement (`eqbOf`, `stationOf`, `starTxt` près de `fetchCards`) : `mv` (valeur de mana), `eqb` (« +2/+0 » d'un équipement / aura), `st` (seuil de station), `stx` (phrase qui définit un `*`). `c.base` = valeur choisie pour `*` (action `base`).
 - Nom de proxy : `c.vn` (variante de l'éditeur, toujours gardée, alors que `c.label` est vide quand l'image du proxy est perso). `Core.cardName(c)` renvoie `vn` s'il existe (sauf au verso d'une double face), sinon `faceName(c)`. **Tout nom de carte écrit dans le journal passe par `cardName` ou `shown()`**, jamais `c.name` ; l'encadré des attaches de l'aperçu aussi.
 - Sons de tour : `turn` (tour d'un autre joueur, et étapes du combat), `myturn` (début de son propre tour).
 - Aperçu qui survit au rendu : `paint()` retrouve la carte survolée reconstruite via `elementFromPoint(mouseX, mouseY)`, car `:hover` n'est recalculé qu'au prochain mouvement de la souris (cas d'une action d'un autre joueur).

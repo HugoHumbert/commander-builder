@@ -1,0 +1,806 @@
+// Table de jeu, interface : chargement d'un deck (éditeur, texte), Scryfall, impressions françaises.
+// Script classique chargé par table-de-jeu-commander.html, dans l'ordre des balises <script> :
+// les fichiers partagent la portée globale (fonctions, const, let).
+"use strict";
+/* ---------- Chargement de deck ---------- */
+function entriesOf(d) {
+  return (d.cards || [])
+    .filter((c) => c && c.name)
+    .map((c) => ({
+      name: String(c.name),
+      qty: Math.max(1, c.qty | 0 || 1),
+      variant: c.variant || "",
+      cmd: !!c.cmd,
+      comp: !!c.comp && !c.cmd,
+      foil: !!c.foil,
+      custom: c.proxyImg || c.custom || c.proxy || c.image || "",
+      custom2: c.proxyImg2 || c.custom2 || "",
+    }));
+}
+function parseDeck(text) {
+  text = String(text || "").trim();
+  const out = [];
+  if (text[0] === "{") {
+    try {
+      const j = JSON.parse(text);
+      return {
+        name: j.name || "",
+        entries: entriesOf(j),
+        back: typeof j.back === "string" ? j.back : "",
+      };
+    } catch (e) {}
+  }
+  let cmdSection = false,
+    compSection = false;
+  text.split(/\r?\n/).forEach((line) => {
+    line = line.trim();
+    if (!line || line.slice(0, 2) === "//" || line[0] === "#") return;
+    const m = line.match(/^(\d+)x?\s+(.+)$/i);
+    if (!m) {
+      cmdSection = /^commander|^commandant/i.test(line);
+      compSection = /^companion|^compagnon/i.test(line);
+      return;
+    }
+    let rest = m[2],
+      variant = "",
+      cmd = cmdSection,
+      foil = /\*f(oil)?\*/i.test(m[2]);
+    const vs = rest.split(/\s{2,}\/\/\s{2,}/);
+    if (vs.length > 1) {
+      rest = vs[0];
+      variant = vs[1].trim();
+    }
+    if (/\[[^\]]*commander[^\]]*\]/i.test(rest)) cmd = true;
+    const comp = compSection || /\[[^\]]*companion[^\]]*\]/i.test(rest);
+    rest = rest
+      .replace(/\[[^\]]*\]/g, "")
+      .replace(/\^[^^]*\^/g, "")
+      .replace(/\*[^*]*\*/g, "")
+      .replace(/\s\([A-Za-z0-9]{2,6}\)(\s+\S+)?\s*$/, "")
+      .trim();
+    if (rest)
+      out.push({
+        name: rest,
+        qty: parseInt(m[1], 10) || 1,
+        variant: variant,
+        cmd: cmd && !comp,
+        comp: comp,
+        foil: foil,
+        custom: "",
+      });
+  });
+  return { name: "", entries: out };
+}
+// Decks de l'éditeur : même navigateur, même stockage (clé « mtg-cmdr-decks »).
+function editorDecks() {
+  try {
+    const o = JSON.parse(localStorage.getItem("mtg-cmdr-decks"));
+    return (o && o.decks) || [];
+  } catch (e) {
+    return [];
+  }
+}
+const front = (n) => n.split(" // ")[0].toLowerCase();
+// Jetons, emblèmes et cartes d'aide (The Ring, Monarque, Initiative…) que la carte crée.
+// Scryfall les range en « token », ou en « combo_piece » pour The Ring et consorts.
+function partsOf(d) {
+  return (d.all_parts || [])
+    .filter(
+      (p) =>
+        p.id &&
+        p.name !== d.name &&
+        (p.component === "token" ||
+          (p.component === "combo_piece" &&
+            /token|emblem|dungeon|^card\b/i.test(p.type_line || ""))),
+    )
+    .map((p) => ({ id: p.id, name: p.name }));
+}
+// Objet Scryfall d'un jeton → carte de la table (les deux faces d'un jeton double face).
+function tokenOf(d) {
+  const f = d.card_faces || [],
+    f0 = f[0] || {},
+    f1 = f[1],
+    iu = d.image_uris || f0.image_uris || {},
+    ptf = (x) => (x && x.power != null ? x.power + "/" + x.toughness : "");
+  return {
+    name: d.name,
+    img: iu.normal || "",
+    img2:
+      !d.image_uris && f1 && f1.image_uris ? f1.image_uris.normal || "" : "",
+    name2: f1 ? f1.name || "" : "",
+    pt: ptf(d) || ptf(f0),
+    pt2: f1 ? ptf(f1) : null,
+    tl: d.type_line || f0.type_line || "",
+    vig: (d.keywords || []).indexOf("Vigilance") >= 0,
+  };
+}
+// Jetons, emblèmes, jetons double face (The Ring…), donjons (Undercity), cartes d'aide (The Monarch)
+const TOKEN_Q =
+  "(t:token or layout:token or layout:double_faced_token or layout:emblem or t:dungeon) ";
+const TOKCACHE = new Map();
+async function fetchTokens(ids) {
+  const need = ids.filter((id) => !TOKCACHE.has(id));
+  for (let i = 0; i < need.length; i += 75) {
+    try {
+      const r = await fetch("https://api.scryfall.com/cards/collection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          identifiers: need.slice(i, i + 75).map((id) => ({ id: id })),
+        }),
+      });
+      const j = await r.json();
+      (j.data || []).forEach((d) => TOKCACHE.set(d.id, d));
+    } catch (e) {}
+  }
+  return ids.map((id) => TOKCACHE.get(id)).filter(Boolean);
+}
+// « Equipped creature gets +2/+1 » (bonus fixe, en début de ligne) → "+2/+1"
+function eqbOf(ot) {
+  const m =
+    /(?:^|\n)(?:Equipped|Enchanted) creature gets ([+-]\d+)\/([+-]\d+)(?! for each)(?! until)/.exec(
+      ot || "",
+    );
+  return m ? m[1] + "/" + m[2] : "";
+}
+// Vaisseau : « It's an artifact creature at 8+. », sinon le plus haut seuil « N+ | »
+function stationOf(ot) {
+  const m = /artifact creature at (\d+)\+/i.exec(ot || "");
+  if (m) return +m[1];
+  let n = 0;
+  String(ot || "").replace(/(?:^|\n)(\d+)\+ \|/g, (x, k) => {
+    n = Math.max(n, +k);
+  });
+  return n;
+}
+// Force / endurance « * » : la phrase qui dit comment la calculer
+function starTxt(pt, ot) {
+  if (!/\*/.test(pt)) return "";
+  const m = /[^.\n]*(?:power|toughness)[^.\n]*equal[^.\n]*\.?/i.exec(ot || "");
+  return m ? m[0].trim().slice(0, 240) : "";
+}
+/* ---------- Impressions françaises (réglage de langue de l'éditeur) ---------- */
+function frWanted() {
+  try {
+    const o = JSON.parse(localStorage.getItem("mtg-cmdr-decks"));
+    if (o && o.lang) return o.lang === "fr";
+  } catch (e) {}
+  return /^fr/i.test(navigator.language || "");
+}
+const frKey = (n) => String(n).split(" //")[0].trim().toLowerCase(),
+  FR_NONE_MS = 14 * 864e5;
+function frOf(d) {
+  const f = d.card_faces || [],
+    iu = d.image_uris || (f[0] && f[0].image_uris) || {};
+  return {
+    img: iu.normal || "",
+    img2:
+      !d.image_uris && f[1] && f[1].image_uris
+        ? f[1].image_uris.normal || ""
+        : "",
+    name:
+      d.printed_name ||
+      f
+        .map((x) => x.printed_name)
+        .filter(Boolean)
+        .join(" // ") ||
+      "",
+  };
+}
+// Remplace les images Scryfall anglaises par une impression française : d'abord celles
+// déjà trouvées (par la table, ou par l'éditeur dans « mtg-cmdr-fr »), puis une
+// recherche « lang:fr » groupée par paquets de 20 cartes.
+async function frenchCards(entries, onProgress) {
+  const mine = store("cmdtable-fr") || {},
+    ed = store("mtg-cmdr-fr") || {},
+    now = Date.now(),
+    todo = [];
+  // carte avec son propre proxy (recto) : l'image Scryfall ne sert pas
+  const wants = (e) => e.found && e.img && !e.custom;
+  entries.forEach((e) => {
+    if (!wants(e)) return;
+    const k = frKey(e.name),
+      m = mine[k];
+    if (m && m.none && now - m.t < FR_NONE_MS) return;
+    if (m && m.img) return;
+    if (!(ed[k] && ed[k].img) || (e.img2 && !(ed[k] && ed[k].img2)))
+      if (todo.indexOf(k) < 0) todo.push(k);
+  });
+  const names = {};
+  entries.forEach(
+    (e) => (names[frKey(e.name)] = e.name.split(" //")[0].trim()),
+  );
+  for (let i = 0; i < todo.length; i += 20) {
+    const part = todo.slice(i, i + 20);
+    if (onProgress) onProgress(i, todo.length);
+    if (i) await new Promise((r) => setTimeout(r, 110));
+    const q =
+      "lang:fr (" +
+      part.map((k) => '!"' + names[k].replace(/"/g, "") + '"').join(" or ") +
+      ")";
+    let data = [];
+    try {
+      const r = await fetch(
+        "https://api.scryfall.com/cards/search?unique=cards&q=" +
+          encodeURIComponent(q),
+      );
+      if (r.ok) data = (await r.json()).data || [];
+    } catch (e) {
+      continue; // réseau : on réessaiera au prochain chargement
+    }
+    data.forEach((d) => {
+      if (d.lang && d.lang !== "fr") return;
+      const v = frOf(d);
+      if (v.img) mine[frKey(d.name)] = Object.assign(v, { t: now });
+    });
+    part.forEach((k) => {
+      if (!mine[k]) mine[k] = { none: 1, t: now };
+    });
+  }
+  store("cmdtable-fr", mine);
+  entries.forEach((e) => {
+    if (!wants(e)) return;
+    const k = frKey(e.name),
+      f = mine[k] && mine[k].img ? mine[k] : ed[k];
+    if (!f || !f.img) return;
+    e.img = f.img;
+    if (e.img2 && f.img2) e.img2 = f.img2;
+    e.fn = f.name || "";
+  });
+}
+async function fetchCards(entries, onProgress) {
+  const names = Array.from(new Set(entries.map((e) => front(e.name)))),
+    map = {};
+  const put = (d) => {
+    const f = d.card_faces || [],
+      f0 = f[0] || {},
+      iu = d.image_uris || f0.image_uris || {};
+    const v = {
+      img: iu.normal || "",
+      img2:
+        !d.image_uris && f[1] && f[1].image_uris
+          ? f[1].image_uris.normal || ""
+          : "",
+      tl: d.type_line || f0.type_line || "",
+      pt:
+        d.power != null
+          ? d.power + "/" + d.toughness
+          : f0.power != null
+            ? f0.power + "/" + f0.toughness
+            : "",
+      pt2: f[1]
+        ? f[1].power != null
+          ? f[1].power + "/" + f[1].toughness
+          : ""
+        : null,
+      name2: f[1] ? f[1].name || "" : "",
+    };
+    const ot = d.oracle_text || f0.oracle_text || "";
+    v.parts = partsOf(d);
+    v.mv = d.cmc != null ? d.cmc : f0.cmc || 0;
+    v.mc = d.mana_cost || f0.mana_cost || "";
+    v.mc2 = f[1] ? f[1].mana_cost || "" : "";
+    v.eqb = eqbOf(ot);
+    v.st = /spacecraft/i.test(v.tl) ? stationOf(ot) : 0;
+    v.stx = starTxt(v.pt, ot);
+    v.vig = (d.keywords || []).indexOf("Vigilance") >= 0;
+    map[front(d.name)] = v;
+    return v;
+  };
+  // /cards/collection ne trouve pas toujours les cartes double face : repli sur /cards/named.
+  for (let i = 0; i < names.length; i += 75) {
+    try {
+      const r = await fetch("https://api.scryfall.com/cards/collection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          identifiers: names.slice(i, i + 75).map((n) => ({ name: n })),
+        }),
+      });
+      const j = await r.json();
+      (j.data || []).forEach(put);
+      for (const nf of j.not_found || []) {
+        try {
+          const r2 = await fetch(
+            "https://api.scryfall.com/cards/named?fuzzy=" +
+              encodeURIComponent(nf.name),
+          );
+          if (r2.ok) map[nf.name.toLowerCase()] = put(await r2.json());
+        } catch (e) {}
+        await new Promise((res) => setTimeout(res, 90));
+      }
+    } catch (e) {}
+    if (onProgress) onProgress(Math.min(names.length, i + 75), names.length);
+    await new Promise((res) => setTimeout(res, 110));
+  }
+  entries.forEach((e) => {
+    const v = map[front(e.name)];
+    e.img = v ? v.img : "";
+    e.img2 = v ? v.img2 : "";
+    e.tl = v ? v.tl : "";
+    e.pt = v ? v.pt : "";
+    e.pt2 = v ? v.pt2 : null;
+    e.name2 = v ? v.name2 : "";
+    e.mv = v ? v.mv : 0;
+    e.mc = v ? v.mc : "";
+    e.mc2 = v ? v.mc2 : "";
+    e.parts = v ? v.parts : [];
+    e.eqb = v ? v.eqb : "";
+    e.st = v ? v.st : 0;
+    e.stx = v ? v.stx : "";
+    e.vig = v ? v.vig : false;
+    e.found = !!v;
+  });
+}
+let wantDeck = null,
+  myTokens = store("cmdtable-tokens") || [];
+function openDeck(preId) {
+  const saved = store("cmdtable-decks") || {},
+    eds = editorDecks();
+  let prep = null,
+    busy = false;
+  const dn = h("input", {
+      placeholder: "Nom du deck",
+      style: "flex:1",
+      id: "dname",
+    }),
+    info = h("small", { id: "dinfo", style: "color:var(--mute)" }),
+    warn = h("div", { id: "dwarn" }),
+    list = h("div", { class: "dl", id: "dlist" });
+  const ta = h("textarea", {
+    id: "dtext",
+    placeholder:
+      "Colle ici ta liste : « 1 Nom de carte » par ligne, format Archidekt, ou l'export JSON de l'éditeur de decks.",
+  });
+  const paste = h(
+    "div",
+    { hidden: true, style: "display:grid;gap:6px" },
+    ta,
+    h(
+      "div",
+      {},
+      h(
+        "button",
+        {
+          id: "dparse",
+          onclick: () => {
+            const p = parseDeck(ta.value);
+            if (!p.entries.length)
+              return toast("Aucune carte reconnue dans la liste.");
+            load(p.name || dn.value, p.entries, p.back);
+          },
+        },
+        "Analyser la liste",
+      ),
+    ),
+  );
+  const file = h("input", {
+    type: "file",
+    accept: ".txt,.json,.dek",
+    id: "dfile",
+    onchange: async () => {
+      const f = file.files[0];
+      if (!f) return;
+      const p = parseDeck(await f.text());
+      if (!p.entries.length)
+        return toast("Aucune carte reconnue dans ce fichier.");
+      load(p.name || f.name.replace(/\.[^.]+$/, ""), p.entries, p.back);
+    },
+  });
+  const thumb = (th, en) => {
+    const r = en.res || { st: "none" };
+    th.style.backgroundImage = "";
+    th.classList.toggle(
+      "miss",
+      !!en.custom && "perm noroot missing".indexOf(r.st) >= 0,
+    );
+    if (r.st === "file") {
+      r.thumb = r.thumb || URL.createObjectURL(r.file);
+      setBg(th, r.thumb);
+    } else if (r.url) setBg(th, r.url);
+    else if (en.img) setBg(th, en.img);
+  };
+  const summary = () => {
+    const es = prep.entries,
+      total = es.reduce((n, e) => n + e.qty, 0),
+      ncmd = es.filter((e) => e.cmd).length,
+      ncomp = es.filter((e) => e.comp).length,
+      px = []
+        .concat(
+          es.filter((e) => e.custom).map((e) => e.res),
+          es.filter((e) => e.custom2).map((e) => e.res2 || {}),
+          prep.back.custom ? [prep.back.res || {}] : [],
+        )
+        .map((res) => ({ res: res })),
+      bad = px.filter((e) => "perm noroot missing".indexOf(e.res.st) >= 0);
+    info.textContent =
+      total +
+      " cartes · " +
+      ncmd +
+      " commandant(s) · " +
+      (ncomp ? ncomp + " compagnon · " : "") +
+      (px.length - bad.length) +
+      " image(s) proxy prête(s)" +
+      (bad.length ? " · " + bad.length + " indisponible(s)" : "") +
+      (prep.back.custom
+        ? "perm noroot missing".indexOf((prep.back.res || {}).st) >= 0
+          ? " · dos des cartes indisponible"
+          : " · dos des cartes personnalisé"
+        : "") +
+      ". Coche la case d'une carte pour la désigner commandant.";
+    const perm = Array.from(
+        new Set(bad.filter((e) => e.res.st === "perm").map((e) => e.res.root)),
+      ),
+      noroot = Array.from(
+        new Set(
+          bad.filter((e) => e.res.st === "noroot").map((e) => e.res.root),
+        ),
+      );
+    const legacy = bad.some((e) => e.res.legacy),
+      nf = es.filter((e) => !e.found).length;
+    warn.replaceChildren();
+    if (perm.length || noroot.length || legacy)
+      warn.append(
+        h(
+          "div",
+          { class: "warnbox" },
+          h(
+            "span",
+            {},
+            bad.length +
+              " image(s) proxy de l'éditeur ne sont pas encore lisibles. Sans elles, ces cartes afficheront l'image Scryfall.",
+          ),
+          h(
+            "div",
+            { class: "rowf" },
+            perm.map((n) =>
+              h(
+                "button",
+                {
+                  class: "primary",
+                  "data-auth": n,
+                  onclick: async () => {
+                    await plib.authorize(n);
+                    refresh();
+                  },
+                },
+                "Réautoriser le dossier « " + n + " »",
+              ),
+            ),
+            noroot.map((n) =>
+              h(
+                "button",
+                {
+                  class: "primary",
+                  "data-addroot": n,
+                  onclick: async () => {
+                    if (await plib.pick(n)) refresh();
+                  },
+                },
+                "Choisir le dossier « " + n + " »…",
+              ),
+            ),
+            legacy
+              ? h(
+                  "button",
+                  {
+                    "data-addroot": "",
+                    onclick: async () => {
+                      if (await plib.pick()) refresh();
+                    },
+                  },
+                  "Ajouter un dossier de proxys…",
+                )
+              : null,
+          ),
+        ),
+      );
+    if (nf)
+      warn.append(
+        h(
+          "small",
+          { style: "color:var(--gold)" },
+          nf +
+            " carte(s) introuvable(s) sur Scryfall : elles seront jouables avec leur nom seul.",
+        ),
+      );
+  };
+  const drawList = () => {
+    list.replaceChildren();
+    prep.entries.forEach((en) => {
+      const th = h("div", { class: "th" });
+      thumb(th, en);
+      const url = h("input", {
+        placeholder: "URL d'image proxy",
+        value: /^https?:/i.test(en.custom) ? en.custom : "",
+        onchange: async () => {
+          en.custom = url.value.trim();
+          en.res = await resolveCustom(en.custom);
+          thumb(th, en);
+          summary();
+        },
+      });
+      const up = h("input", {
+        type: "file",
+        accept: "image/*",
+        style: "width:92px",
+        onchange: async () => {
+          if (!up.files[0]) return;
+          try {
+            en.custom = await shrink(up.files[0]);
+            en.res = { st: "data", url: en.custom };
+            url.value = "";
+            thumb(th, en);
+            summary();
+          } catch (e) {
+            toast("Image illisible.");
+          }
+        },
+      });
+      list.append(
+        h(
+          "div",
+          { class: "r", "data-name": en.name },
+          th,
+          h(
+            "span",
+            {},
+            en.qty +
+              "× " +
+              en.name +
+              (en.found ? "" : " (introuvable sur Scryfall)") +
+              (en.comp ? " (compagnon)" : ""),
+            en.variant ? h("span", { class: "v" }, "  " + en.variant) : null,
+          ),
+          h("input", {
+            type: "checkbox",
+            title: "Commandant",
+            checked: en.cmd,
+            onchange: (e) => {
+              en.cmd = e.target.checked;
+              summary();
+            },
+          }),
+          url,
+          up,
+        ),
+      );
+    });
+  };
+  const refresh = async () => {
+    if (!prep) return;
+    for (const en of prep.entries) {
+      en.res = await resolveCustom(en.custom);
+      en.res2 = await resolveCustom(en.custom2);
+    }
+    prep.back.res = await resolveCustom(prep.back.custom);
+    drawList();
+    summary();
+    goBtn.disabled = false;
+  };
+  const load = async (name, entries, back) => {
+    prep = null;
+    goBtn.disabled = true;
+    list.replaceChildren();
+    warn.replaceChildren();
+    dn.value = name || dn.value;
+    info.textContent = "Récupération des cartes sur Scryfall…";
+    await fetchCards(entries, (a, b) => {
+      info.textContent = "Cartes : " + a + " / " + b;
+    });
+    if (frWanted()) {
+      info.textContent = "Impressions françaises…";
+      await frenchCards(entries, (a, b) => {
+        info.textContent = "Impressions françaises : " + a + " / " + b;
+      });
+    }
+    await plib.load();
+    prep = { entries: entries, back: { custom: back || "" } };
+    await refresh();
+  };
+  const go = async () => {
+    if (!prep || busy) return;
+    busy = true;
+    goBtn.disabled = true;
+    const local = (r) => r && (r.st === "file" || r.st === "data"),
+      name = dn.value.trim() || "Deck",
+      todo =
+        prep.entries.filter((en) => local(en.res)).length +
+        prep.entries.filter((en) => local(en.res2)).length +
+        (local(prep.back.res) ? 1 : 0),
+      keys = [];
+    let i = 0;
+    // image finale d'un proxy : URL web, ou clé p:… d'une image locale réduite
+    const finalOf = async (r) => {
+      if (!r) return "";
+      if (r.st === "url") return r.url;
+      if (!local(r)) return "";
+      info.textContent = "Préparation des images proxy : " + ++i + " / " + todo;
+      try {
+        if (!r.key) {
+          const d = r.st === "file" ? await shrink(r.file) : r.url;
+          r.key = hashKey(d);
+          putImg(r.key, d, true);
+        } else if (!IMG.has(r.key)) putImg(r.key, r.url, true);
+        keys.push(r.key);
+        return r.key;
+      } catch (e) {
+        return "";
+      }
+    };
+    for (const en of prep.entries) {
+      en.final = await finalOf(en.res);
+      en.final2 = await finalOf(en.res2);
+    }
+    const back = await finalOf(prep.back.res);
+    const cards = [];
+    prep.entries.forEach((en) => {
+      for (let k = 0; k < en.qty; k++)
+        cards.push({
+          id: uid(),
+          name: en.name,
+          img: en.final || en.img,
+          // verso : proxy perso du verso, sinon l'image Scryfall
+          img2: en.final2 || en.img2,
+          name2: en.name2,
+          pn: [proxyName(en.custom, en.res), proxyName(en.custom2, en.res2)]
+            .filter(Boolean)
+            .join(" // "),
+          label: en.final ? "" : en.variant,
+          vn: en.variant || "",
+          fn: en.fn || "",
+          tl: en.tl,
+          pt: en.pt,
+          pt2: en.pt2,
+          cmd: en.cmd,
+          comp: !!en.comp && !en.cmd,
+          foil: en.foil,
+          mv: en.mv,
+          mc: en.mc,
+          mc2: en.mc2,
+          eqb: en.eqb,
+          st: en.st,
+          stx: en.stx,
+          vig: en.vig,
+        });
+    });
+    saved[name] = {
+      entries: prep.entries.map((en) => ({
+        name: en.name,
+        qty: en.qty,
+        variant: en.variant,
+        cmd: en.cmd,
+        comp: !!en.comp,
+        foil: en.foil,
+        custom: /^data:/.test(en.custom) ? en.res.key || "" : en.custom,
+        custom2: /^data:/.test(en.custom2 || "")
+          ? (en.res2 && en.res2.key) || ""
+          : en.custom2 || "",
+      })),
+      back: /^data:/.test(prep.back.custom)
+        ? (prep.back.res && prep.back.res.key) || ""
+        : prep.back.custom,
+    };
+    store("cmdtable-decks", saved);
+    const seen = {};
+    myTokens = [];
+    prep.entries.forEach((en) =>
+      (en.parts || []).forEach((t) => {
+        if (seen[t.id]) return;
+        seen[t.id] = 1;
+        myTokens.push(t);
+      }),
+    );
+    store("cmdtable-tokens", myTokens);
+    const used = S.order
+        .filter((id) => id !== myId)
+        .map((id) => S.players[id].color),
+      color =
+        (me() && me().color) ||
+        COLORS.find((c) => used.indexOf(c) < 0) ||
+        COLORS[S.order.length % COLORS.length];
+    Array.from(new Set(keys)).forEach(sendImg);
+    act({
+      type: "join",
+      player: {
+        id: myId,
+        name: myName,
+        color: color,
+        deck: name,
+        back: back,
+      },
+      cards: cards,
+      order: shuffled(cards.filter((c) => !c.cmd && !c.comp).map((c) => c.id)),
+    });
+    busy = false;
+    closeModal();
+  };
+  const goBtn = h(
+    "button",
+    { class: "primary", id: "dgo", disabled: true, onclick: go },
+    "Entrer en jeu avec ce deck",
+  );
+  const count = (d) =>
+      (d.cards || d.entries || []).reduce((n, c) => n + (c.qty | 0 || 1), 0),
+    nprox = (d) =>
+      (d.cards || d.entries || []).filter((c) => c.proxyImg || c.custom).length;
+  const pill = (d, name, attr, fn) =>
+    h(
+      "button",
+      { class: "pill", [attr]: name, onclick: fn },
+      name + " ",
+      h("b", {}, count(d) + (nprox(d) ? " · 🖼 " + nprox(d) : "")),
+    );
+  const savedNames = Object.keys(saved);
+  openModal("Charger un deck", [
+    h(
+      "div",
+      { class: "rowf" },
+      h("h4", {}, "Decks de l'éditeur"),
+      eds.length
+        ? eds.map((d) =>
+            pill(d, d.name, "data-ed", () =>
+              load(d.name, entriesOf(d), d.back),
+            ),
+          )
+        : h(
+            "small",
+            { style: "color:var(--mute)" },
+            "Aucun deck trouvé dans ce navigateur : ouvre l'éditeur de decks ici, ou importe son export JSON ci-dessous.",
+          ),
+    ),
+    savedNames.length
+      ? h(
+          "div",
+          { class: "rowf" },
+          h("h4", {}, "Déjà joués ici"),
+          savedNames.map((k) =>
+            pill(
+              saved[k].entries
+                ? saved[k]
+                : { entries: parseDeck(saved[k].text).entries },
+              k,
+              "data-saved",
+              () => {
+                const d = saved[k];
+                load(
+                  k,
+                  d.entries
+                    ? entriesOf({ cards: d.entries })
+                    : parseDeck(d.text).entries.map((e) =>
+                        Object.assign(e, {
+                          custom: (d.custom || {})[e.name] || "",
+                        }),
+                      ),
+                  d.back,
+                );
+              },
+            ),
+          ),
+        )
+      : null,
+    h(
+      "div",
+      { class: "rowf" },
+      h("h4", {}, "Importer"),
+      file,
+      h(
+        "button",
+        {
+          id: "dpaste",
+          onclick: () => {
+            paste.hidden = !paste.hidden;
+          },
+        },
+        "Coller une liste…",
+      ),
+    ),
+    paste,
+    h("div", { class: "rowf" }, dn, goBtn),
+    info,
+    warn,
+    list,
+  ]);
+  const pre = preId && eds.find((d) => d.id === preId);
+  if (pre) load(pre.name, entriesOf(pre), pre.back);
+}

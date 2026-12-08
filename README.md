@@ -2,7 +2,7 @@
 
 Un éditeur de decks **Magic: The Gathering — Commander** léger, autonome et bilingue (FR/EN), pensé notamment pour les projets de **decks à reskin / proxys** : chaque carte peut recevoir un _nom de variante_ et un _statut de proxy_.
 
-Le tout tient dans **un seul fichier HTML** — aucune installation, aucun build, aucun serveur. Ouvre-le dans un navigateur et c'est parti.
+Aucune installation, aucun build, aucun serveur : de simples pages HTML. Ouvre `editeur-deck-commander.html` dans un navigateur (en gardant les dossiers `editor/` et `table/` à côté) et c'est parti.
 
 ---
 
@@ -189,16 +189,18 @@ La connexion est directe entre les joueurs (pair-à-pair, via PeerJS) : il n'y a
 
 ## 🛠️ Technique
 
-- **Vanilla JS** (aucune dépendance, aucun build), un seul fichier HTML.
+- **Vanilla JS** (aucune dépendance, aucun build) : chaque page charge sa feuille de style et ses scripts depuis son dossier.
 - **API Scryfall** : `/cards/collection`, `/cards/named`, `/cards/search`, `/cards/autocomplete`, symboles SVG et images (dont version française des cartes quand disponible).
 - Persistance locale via le stockage du navigateur (clé `mtg-cmdr-decks`). Aucune donnée personnelle collectée.
 
 ### Structure du dépôt
 
 ```txt
-editeur-deck-commander.html   # l'éditeur de decks (tout-en-un)
+editeur-deck-commander.html   # l'éditeur de decks
+editor/                       # styles et scripts de l'éditeur
 index.html                    # page d'accueil (GitHub Pages)
-table-de-jeu-commander.html   # la table de jeu multijoueur (tout-en-un, PeerJS chargé depuis un CDN)
+table-de-jeu-commander.html   # la table de jeu multijoueur (PeerJS chargé depuis un CDN)
+table/                        # styles, moteur de règles (core.js) et interface (ui/) de la table
 exemple-import.txt            # exemple d'import au format texte
 exemple-import.json           # exemple d'import au format JSON (avec variantes)
 tests/                        # tests de non-régression (Node + jsdom, hors ligne)
@@ -212,7 +214,7 @@ npm install   # une fois
 npm test
 ```
 
-Les tests chargent le vrai fichier HTML dans jsdom. Les réponses de Scryfall y sont simulées par des données de test, donc aucun accès réseau n'est nécessaire. Ils couvrent l'import et l'export, la légalité, la sauvegarde et le rechargement, l'édition du deck, les images de proxy et la sauvegarde rapide, ainsi que la table de jeu (règles, plateau, menus, multijoueur avec un réseau simulé).
+Les tests chargent les vraies pages (avec leurs styles et scripts) dans jsdom. Les réponses de Scryfall y sont simulées par des données de test, donc aucun accès réseau n'est nécessaire. Ils couvrent l'import et l'export, la légalité, la sauvegarde et le rechargement, l'édition du deck, les images de proxy et la sauvegarde rapide, ainsi que la table de jeu (règles, plateau, menus, multijoueur avec un réseau simulé).
 
 ---
 

@@ -1,4 +1,4 @@
-// Charge table-de-jeu-commander.html dans jsdom. Le réseau pair-à-pair (PeerJS)
+// Charge table-de-jeu-commander.html (et ses fichiers table/…) dans jsdom. Le réseau pair-à-pair (PeerJS)
 // est remplacé par un faux « hub » en mémoire : passer le même hub à plusieurs
 // openTable() met ces fenêtres autour de la même table.
 const fs = require("node:fs");
@@ -8,17 +8,18 @@ const {
   fakeScryfall,
   fakeIndexedDB,
   waitFor,
+  pageHtml,
   STORE_KEY,
 } = require("./helpers");
 
-const HTML = fs.readFileSync(
-  path.join(__dirname, "..", "table-de-jeu-commander.html"),
-  "utf8",
-);
+const HTML = pageHtml("table-de-jeu-commander.html");
 
-/** Le moteur de règles (script #core), chargé hors navigateur. */
+/** Le moteur de règles (table/core.js), chargé hors navigateur. */
 function loadCore() {
-  const src = HTML.match(/<script id="core">([\s\S]*?)<\/script>/)[1];
+  const src = fs.readFileSync(
+    path.join(__dirname, "..", "table", "core.js"),
+    "utf8",
+  );
   const m = { exports: {} };
   new Function("module", src)(m);
   return m.exports;

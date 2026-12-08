@@ -5,10 +5,25 @@ const path = require("node:path");
 const { JSDOM } = require("jsdom");
 const { CARDS, TOKENS } = require("./fixtures/cards");
 
-const HTML = fs.readFileSync(
-  path.join(__dirname, "..", "editeur-deck-commander.html"),
-  "utf8",
-);
+const ROOT = path.join(__dirname, "..");
+/**
+ * Page HTML avec ses feuilles de style et scripts locaux insérés en ligne : jsdom les
+ * exécute ainsi de façon synchrone, dans l'ordre des balises (les scripts externes,
+ * PeerJS sur un CDN, restent ignorés).
+ */
+function pageHtml(file) {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+  return read(file)
+    .replace(
+      /<link rel="stylesheet" href="(?!https?:)([^"]+)" \/>/g,
+      (_, rel) => "<style>\n" + read(rel) + "\n</style>",
+    )
+    .replace(
+      /<script src="(?!https?:)([^"]+)"><\/script>/g,
+      (_, rel) => "<script>\n" + read(rel) + "\n</script>",
+    );
+}
+const HTML = pageHtml("editeur-deck-commander.html");
 const STORE_KEY = "mtg-cmdr-decks";
 
 const lc = (s) => String(s).toLowerCase();
@@ -321,5 +336,6 @@ module.exports = {
   waitFor,
   fakeScryfall,
   fakeIndexedDB,
+  pageHtml,
   STORE_KEY,
 };

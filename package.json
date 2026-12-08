@@ -1,7 +1,7 @@
 {
   "name": "commander-builder",
   "private": true,
-  "description": "Éditeur de decks MTG Commander, tout-en-un dans un fichier HTML",
+  "description": "Éditeur de decks MTG Commander et table de jeu, en HTML et JS sans build",
   "scripts": {
     "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
     "format": "prettier --write .",
