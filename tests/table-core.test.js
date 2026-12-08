@@ -1215,3 +1215,18 @@ describe("premier joueur tiré au sort (CR 103.1)", () => {
     assert.equal(s.turn, "p2");
   });
 });
+
+describe("noms dans le journal", () => {
+  test("régression : meule et blessures de commandant écrivent le nom du proxy / français (cardName), pas c.name", () => {
+    const s = table(2);
+    const top = s.players.p1.zones.library[0];
+    Object.assign(s.cards[top], { fn: "Rat des égouts" });
+    s.cards["p1-cmd"].vn = "Le Patron";
+    act(s, "p1", { type: "mill", pid: "p1", n: 1 });
+    assert.match(lastLog(s), /du dessus : Rat des égouts\.$/);
+    act(s, "p1", { type: "cmd", pid: "p2", cid: "p1-cmd", d: 2 });
+    assert.match(lastLog(s), /de commandant de Le Patron/);
+    act(s, "p1", { type: "cmd", pid: "p2", cid: "p1-cmd", d: 19 });
+    assert.equal(Core.lethal(s, s.players.p2), "21 blessures de Le Patron");
+  });
+});

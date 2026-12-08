@@ -1455,6 +1455,7 @@ describe("plateau", () => {
             deltaY: dy,
           }),
         );
+    t.run("pzoom.ancien = 2"); // joueur d'une table précédente : élagué
     wheel(board("p2").querySelector(".bf"), -100);
     wheel(board("p2").querySelector(".bf"), -100);
     await t.painted();
@@ -1487,6 +1488,10 @@ describe("plateau", () => {
     assert.equal(t.$("#bzval").textContent, "100 %");
     assert.equal(pz(me), "");
     assert.equal(t.run("localStorage.getItem('cmdtable-pzoom')"), null);
+    // régression : pincement au pavé tactile (beaucoup de petits deltaY) → pas 20 crans
+    for (let i = 0; i < 20; i++) wheel(board("p2").querySelector(".bf"), -4);
+    await t.painted();
+    assert.equal(pz("p2"), "1.1", "80 px cumulés : un seul cran");
     // retrouvé au rechargement
     const t2 = await open({ local: { "cmdtable-pzoom": { p9: 1.5 } } });
     assert.equal(t2.run("pzOf('p9')"), 1.5);
@@ -1826,6 +1831,25 @@ describe("menus du clic droit", () => {
     await t.painted();
     assert.deepEqual(myZone(t, "library").slice(0, 2), [lib[1], lib[3]]);
     assert.equal(t.$("#modal").style.display, "none");
+  });
+
+  test("régression : chez un invité, plusieurs cartes posées sur le champ depuis la fenêtre ne s'empilent pas au même endroit", async () => {
+    const hub = makeHub();
+    const { code } = await seated({ hub });
+    const g = await guestOf(hub, code);
+    const lib = myZone(g, "library").slice(0, 3);
+    g.run("openViewer({ pid: myId, zone: 'library', n: 3 })");
+    await g.painted();
+    g.$("#vbar [data-vall]").click();
+    g.$('#vbar [data-vsel="battlefield"]').click();
+    await waitFor(
+      () => lib.every((id) => g.run(`S.cards["${id}"].zone`) === "battlefield"),
+      { msg: "cartes posées" },
+    );
+    const spots = lib.map((id) =>
+      g.run(`S.cards["${id}"].x + "," + S.cards["${id}"].y`),
+    );
+    assert.equal(new Set(spots).size, 3, spots.join(" | "));
   });
 
   test("fenêtre du cimetière : la sélection va en main en une fois", async () => {
@@ -2214,6 +2238,19 @@ describe("multijoueur", () => {
     assert.match(guest.$("#opps .pname").textContent, /Alice/);
   });
 
+  test("régression : l'hôte attribue une action à l'auteur de la connexion, pas au « by » annoncé", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    const hostId = host.run("myId");
+    guest.run(
+      `hostConn.send({ t: "act", a: { type: "chat", text: "coucou", by: ${JSON.stringify(hostId)}, ts: Date.now() } })`,
+    );
+    await waitFor(() => /coucou/.test(host.run("S.log[S.log.length - 1].m")));
+    assert.equal(host.run("S.log[S.log.length - 1].m"), "Bob : coucou");
+  });
+
   test("quand un joueur quitte la table, son plateau disparaît et le compte est mis à jour", async () => {
     const hub = makeHub();
     const { t: host, code } = await seated({ hub });
@@ -2360,10 +2397,11 @@ describe("multijoueur", () => {
         .classList.contains("lethal"),
     );
     const dead = guest.$(".board.me .tag.dead");
-    assert.match(dead.textContent, /21 blessures de Judith/);
+    // nom du proxy (variante de l'éditeur), comme dans le journal
+    assert.match(dead.textContent, /21 blessures de Dame Papillon/);
     assert.match(
       guest.$("#banner").textContent,
-      /Bob : 21 blessures de Judith/,
+      /Bob : 21 blessures de Dame Papillon/,
     );
     dead.querySelector(".concede").click();
     await waitFor(() => host.run(`S.players["${guestId}"].out`) === true, {

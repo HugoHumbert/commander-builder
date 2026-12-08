@@ -3829,7 +3829,7 @@
               return (
                 p.cmd[k] +
                 " blessures de " +
-                (s.cards[k] ? s.cards[k].name.split(",")[0] : "commandant")
+                (s.cards[k] ? cardName(s.cards[k]).split(",")[0] : "commandant")
               );
           return "";
         }
@@ -4524,7 +4524,7 @@
                 to = a.to === "exile" ? "exile" : "graveyard";
               for (let i = 0; i < (a.n || 1) && p.zones.library.length; i++) {
                 const c = s.cards[p.zones.library[0]];
-                names.push(c.name);
+                names.push(cardName(c));
                 place(s, c, p.id, to);
               }
               say(
@@ -5038,7 +5038,7 @@
                   " : " +
                   pl(v, "blessure") +
                   " de commandant de " +
-                  (c ? c.name : "?") +
+                  (c ? cardName(c) : "?") +
                   " (" +
                   p.life +
                   " PV)." +
@@ -5325,6 +5325,7 @@
           grpMembers: grpMembers,
           grpLead: grpLead,
           grpSig: grpSig,
+          pl: pl,
           expandGrp: expandGrp,
         };
       })();
@@ -6293,6 +6294,8 @@
             });
         } else if (d.t === "act" && d.a) {
           if (d.a.type === "join" && d.a.player) c.pid = d.a.player.id;
+          // l'auteur est celui de la connexion (les règles vérifient le propriétaire via by)
+          if (c.pid) d.a.by = c.pid;
           hostApply(d.a);
         } else if (d.t === "img") {
           if (d.k && d.d && !IMG.has(d.k)) {
@@ -7224,7 +7227,7 @@
                 "Blessures de commandant infligées à " +
                 p.name +
                 " par " +
-                c.name +
+                Core.cardName(c) +
                 " (" +
                 pname(c.owner) +
                 ") : " +
@@ -7707,14 +7710,10 @@
                     {},
                     m.mull
                       ? " · " +
-                          m.mull +
-                          " mulligan" +
-                          (m.mull > 1 ? "s" : "") +
+                          Core.pl(m.mull, "mulligan") +
                           (b
                             ? " · " +
-                              b +
-                              " carte" +
-                              (b > 1 ? "s" : "") +
+                              Core.pl(b, "carte") +
                               " à remettre dessous"
                             : " (gratuit)")
                       : "",
@@ -7744,9 +7743,7 @@
         const on = S.order.filter((id) => S.players[id].online).length,
           off = S.order.length - on;
         $("#pcount").textContent =
-          on +
-          " joueur" +
-          (on > 1 ? "s" : "") +
+          Core.pl(on, "joueur") +
           " à table" +
           (off ? " · " + off + " hors ligne" : "");
         const ti = $("#turninfo");
@@ -8134,10 +8131,16 @@
         z = Math.round(clampN(+z || 1, ZMIN, ZMAX) * 20) / 20;
         if (z === 1) delete pzoom[pid];
         else pzoom[pid] = z;
+        // les joueurs des tables précédentes ne s'accumulent pas
+        Object.keys(pzoom).forEach((k) => {
+          if (!S.players[k]) delete pzoom[k];
+        });
         store("cmdtable-pzoom", Object.keys(pzoom).length ? pzoom : null);
         render();
       }
       const pzStep = (pid, dir) => setPz(pid, nextZoom(pzOf(pid), dir));
+      const WHEEL_STEP = 50;
+      let wheelAcc = 0;
       // le bouton « 100 % » remet tout le monde au même niveau : zoom commun et plateaux
       function resetZoom() {
         setZoom(1);
@@ -8417,10 +8420,18 @@
           if (!e.ctrlKey || $("#app").hidden) return;
           if (!(e.target.closest && e.target.closest("#table"))) return;
           e.preventDefault();
+          // un cran tous les WHEEL_STEP px cumulés : un pincement au pavé tactile envoie des
+          // dizaines de petits deltaY (Firefox compte en lignes : deltaMode 1)
+          const dy = e.deltaY * (e.deltaMode === 1 ? 40 : 1);
+          if (Math.sign(dy) !== Math.sign(wheelAcc)) wheelAcc = 0;
+          wheelAcc += dy;
+          if (Math.abs(wheelAcc) < WHEEL_STEP) return;
+          const dir = wheelAcc < 0 ? 1 : -1;
+          wheelAcc = 0;
           // sur un plateau : le zoom de ce plateau ; ailleurs sur la table : le zoom commun
           const b = e.target.closest(".board[data-board]");
-          if (b) pzStep(b.dataset.board, e.deltaY < 0 ? 1 : -1);
-          else zoomStep(e.deltaY < 0 ? 1 : -1);
+          if (b) pzStep(b.dataset.board, dir);
+          else zoomStep(dir);
         },
         { passive: false },
       );
@@ -9108,10 +9119,12 @@
         return p;
       }
       let justPlayed = {};
-      function playCard(c, faceDown, side) {
+      // used : places déjà prises par les cartes posées dans la même salve (chez un invité,
+      // l'état ne change qu'au retour de l'hôte : sans ça, elles prendraient toutes la même place)
+      function playCard(c, faceDown, side, used) {
         if (!c || !me()) return;
         justPlayed = { id: c.id, t: Date.now() };
-        const p = freeSpot(faceDown ? null : c, null, side ? 1 : 0);
+        const p = freeSpot(faceDown ? null : c, used || null, side ? 1 : 0);
         act({
           type: "move",
           cid: c.id,
@@ -9723,9 +9736,7 @@
             class: "lthreat" + (th.lethal ? " lethal" : ""),
             title:
               "Attaqué : " +
-              th.all +
-              " blessure" +
-              (th.all > 1 ? "s" : "") +
+              Core.pl(th.all, "blessure") +
               " sans blocage (" +
               p.life +
               " → " +
@@ -9794,9 +9805,7 @@
         if (k.step === "attack") {
           if (iAtt) {
             hint = att.length
-              ? att.length +
-                " créature" +
-                (att.length > 1 ? "s" : "") +
+              ? Core.pl(att.length, "créature") +
                 " · clique pour en ajouter ou en retirer"
               : "Clique sur tes créatures qui attaquent";
             okLabel = "Valider l'attaque";
@@ -10425,7 +10434,9 @@
                     "Je subis X blessures de ce commandant…",
                     async () => {
                       const n = await askN(
-                        "Blessures de commandant subies (" + c.name + ")",
+                        "Blessures de commandant subies (" +
+                          Core.cardName(c) +
+                          ")",
                         3,
                       );
                       if (n) act({ type: "cmd", pid: myId, cid: c.id, d: n });
@@ -10523,7 +10534,8 @@
                       "Infliger X blessures de commandant…",
                       async () => {
                         const n = await askN(
-                          "Blessures de commandant infligées par " + c.name,
+                          "Blessures de commandant infligées par " +
+                            Core.cardName(c),
                           3,
                         );
                         if (!n) return;
@@ -10737,7 +10749,7 @@
               {},
               hc
                 ? "Cartes exilées jusqu'à " +
-                    hc.name +
+                    Core.cardName(hc) +
                     " (valeur " +
                     (hc.mv || 0) +
                     "). Tu peux la lancer sans payer son coût ou la mettre dans ta main ; les autres iront sous ta bibliothèque, dans un ordre aléatoire."
@@ -10989,15 +11001,13 @@
                   },
                 },
                 cardEl(c, { peek: true, face: true }),
-                h("small", {}, c.name),
+                h("small", {}, Core.cardName(c)),
               );
             }),
           );
           info.textContent =
             "Mulligan de Londres : choisis " +
-            n +
-            " carte" +
-            (n > 1 ? "s" : "") +
+            Core.pl(n, "carte") +
             " à mettre sous ta bibliothèque (" +
             picked.length +
             " / " +
@@ -11720,9 +11730,9 @@
             !c ||
             (types.size && !Array.from(types).some((t) => isType(c, t))) ||
             (f &&
-              norm([c.name, c.name2, c.label, c.tl, c.pn].join(" ")).indexOf(
-                f,
-              ) < 0)
+              norm(
+                [c.name, c.name2, c.vn, c.fn, c.label, c.tl, c.pn].join(" "),
+              ).indexOf(f) < 0)
           )
             return;
           shown.push(id);
@@ -11747,7 +11757,7 @@
               h(
                 "small",
                 { title: c.name + (c.tl ? " — " + c.tl : "") },
-                c.name,
+                Core.cardName(c),
               ),
             ),
           );
@@ -11834,9 +11844,12 @@
           v.done.add(id);
           v.sel.delete(id);
         });
-        if (zone === "battlefield")
-          ids.forEach((id) => S.cards[id] && playCard(S.cards[id]));
-        else
+        if (zone === "battlefield") {
+          const used = [];
+          ids.forEach(
+            (id) => S.cards[id] && playCard(S.cards[id], false, 0, used),
+          );
+        } else
           moveTo(
             zone === "library" && pos === "top" ? ids.slice().reverse() : ids,
             zone,
@@ -11915,7 +11928,7 @@
                       h(
                         "span",
                         {},
-                        c.name,
+                        Core.cardName(c),
                         c.owner
                           ? h(
                               "small",
@@ -13189,9 +13202,7 @@
             "Reprendre ma table " +
             sv.code +
             " (" +
-            sv.s.order.length +
-            " joueur" +
-            (sv.s.order.length > 1 ? "s" : "") +
+            Core.pl(sv.s.order.length, "joueur") +
             ")";
       }
       $("#lname").value = store("cmdtable-name") || "";

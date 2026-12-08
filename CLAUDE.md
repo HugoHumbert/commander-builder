@@ -52,6 +52,8 @@ Pour vérifier la syntaxe du script inline sans lancer les tests, `npm test` suf
 
 - Deux scripts dans le fichier : `#core` (objet `Core`, règles pures et déterministes : `Core.apply(state, action)`) et `#ui` (réseau, rendu, interactions). Interface en français seulement, sans `t()`.
 - **Toute modification de la partie passe par `act({ type, … })`**. L'hôte applique l'action puis la diffuse ; les invités l'envoient à l'hôte et ne l'appliquent qu'à son retour. `Core` ne tire donc jamais d'aléa : l'ordre d'un mélange ou le résultat d'un dé est calculé par l'auteur de l'action et transmis dedans.
+  - Conséquence : chez un invité, plusieurs `act` envoyés d'affilée voient tous **le même état**. Une salve qui calcule des positions (`freeSpot`) doit partager une liste `used` (`playCard(c, faceDown, side, used)`), sinon les cartes s'empilent au même endroit.
+  - `hostData` remplace `a.by` par l'auteur de la connexion (`c.pid`) : les règles qui vérifient le propriétaire s'appuient sur `by`.
 - État `S` : `players{}` (`zones` = listes d'ids par zone, `life`, `poison`, `cmd{ idDuCommandant: blessures }`, `ctr{}`, `out`, `online`), `order[]`, `cards{}`, `turn`, `turnNo`, `over`, `log[]`. Le dessus de la bibliothèque est l'indice 0 ; le dessus du cimetière et de l'exil est le dernier élément.
 - Images : `card.img` est une URL, ou une clé `p:<empreinte>` pour une image locale. Les données (`IMG`, JPEG en data URL) voyagent à part de l'état, par messages `img` / `need`. Toujours afficher via `paintImg(el, ref)`.
 - Lien avec l'éditeur : la table lit `localStorage["mtg-cmdr-decks"]` et la base IndexedDB `mtg-cmdr` / `handles` (clés `roots`, `root:<nom>`) via `plib`. Si ces formats changent dans l'éditeur, adapter `editorDecks()`, `entriesOf()` et `plib`.
