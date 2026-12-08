@@ -2188,6 +2188,11 @@
       .grid .cell.pickable {
         cursor: pointer;
       }
+      /* des cartes sélectionnées sont masquées par le filtre */
+      #vcount.vhid {
+        color: var(--gold);
+        font-weight: 600;
+      }
 
       /* ================= Thème « table de taverne » ================= */
       :root {
@@ -3685,6 +3690,8 @@
             c.base || null,
             c.fix || null,
             c.anim || null,
+            // attachées à des créatures différentes : pas la même place, pas le même groupe
+            c.att || null,
             // une copie ne se groupe pas avec l'original (elle redevient autre chose en partant)
             c.orig ? c.orig.name : null,
           ]);
@@ -3956,13 +3963,20 @@
               delete k.blk[id];
           }
         }
+        // Attaquants bloqués : ceux qui ont un bloqueur, et ceux qui en avaient un à la fin
+        // des blocages (k.was) : une créature bloquée le reste si son bloqueur s'en va (CR 509.1h).
+        function blockedSet(k) {
+          const out = {};
+          for (const b in k.blk) out[k.blk[b]] = true;
+          (k.was || []).forEach((id) => (out[id] = true));
+          return out;
+        }
         // Blessures des attaquants non bloqués : { joueur: { n, cmd: { commandant: n } } }
         function combatDamage(s) {
           const k = s.combat,
             out = {};
           if (!k) return out;
-          const blocked = {};
-          for (const b in k.blk) blocked[k.blk[b]] = true;
+          const blocked = blockedSet(k);
           for (const id in k.att) {
             const c = s.cards[id];
             if (!c || blocked[id]) continue;
@@ -3984,14 +3998,13 @@
             (id) => k.att[id] === pid && s.cards[id],
           );
           if (!ids.length) return null;
-          const blocked = {};
-          for (const b in k.blk) blocked[k.blk[b]] = true;
+          const blocked = blockedSet(k);
           let all = 0,
             now = 0;
           const cmd = {};
           ids.forEach((id) => {
             const c = s.cards[id],
-              n = Math.max(0, powerOf(c, s));
+              n = powerOf(c, s);
             all += n;
             if (!blocked[id]) now += n;
             if (c.cmd && n) cmd[id] = (cmd[id] || 0) + n;
@@ -4083,6 +4096,7 @@
           } else if (k.step === "block") {
             const bl = Object.keys(k.blk);
             k.step = "damage";
+            k.was = Object.keys(blockedSet(k));
             if (!bl.length) say(s, a, "Aucune créature ne bloque.");
             Object.keys(k.att).forEach((aid) => {
               const bs = bl
@@ -10115,6 +10129,8 @@
                 return (seen[key] = true);
               });
           if (!a) return;
+          // bloqué mais son bloqueur est parti : il reste bloqué, sans flèche
+          if (!blockers.length && (k.was || []).indexOf(id) >= 0) return;
           if (!Object.keys(k.blk).some((b) => k.blk[b] === id)) {
             const key = cbLead(id) + ">" + k.att[id];
             if (seen[key]) return;
@@ -11762,21 +11778,23 @@
             ),
           );
         });
-        // la sélection ne garde que les cartes encore affichées
+        // la sélection survit aux filtres : elle ne perd que les cartes parties de la zone
         Array.from(v.sel).forEach((id) => {
-          if (shown.indexOf(id) < 0) v.sel.delete(id);
+          if (ids.indexOf(id) < 0) v.sel.delete(id);
         });
         if (!g.children.length)
           g.append(h("span", { class: "hint" }, "Aucune carte."));
-        viewerBar(v, shown);
+        viewerBar(v, shown, ids);
       }
-      // barre au-dessus des cartes : agit sur toutes les cartes sélectionnées
-      function viewerBar(v, shown) {
+      // barre au-dessus des cartes : agit sur toutes les cartes sélectionnées, y compris
+      // celles qu'un filtre masque (signalées dans le compteur)
+      function viewerBar(v, shown, list) {
         const b = $("#vbar");
         if (!b) return;
-        const ids = shown.filter((id) => v.sel.has(id)),
+        const ids = list.filter((id) => v.sel.has(id)),
           n = ids.length,
-          all = n > 0 && n === shown.length;
+          hidden = n - shown.filter((id) => v.sel.has(id)).length,
+          all = n > 0 && shown.every((id) => v.sel.has(id));
         const go = (zone, pos, t) =>
           zone === v.zone && !pos
             ? null
@@ -11805,9 +11823,16 @@
           ),
           h(
             "span",
-            { class: "hint", id: "vcount" },
+            { class: "hint" + (hidden ? " vhid" : ""), id: "vcount" },
             n
-              ? n + (n > 1 ? " cartes sélectionnées" : " carte sélectionnée")
+              ? n +
+                  (n > 1 ? " cartes sélectionnées" : " carte sélectionnée") +
+                  (hidden
+                    ? " (" +
+                      hidden +
+                      (hidden > 1 ? " masquées" : " masquée") +
+                      " par le filtre)"
+                    : "")
               : "Clique sur des cartes pour les sélectionner",
           ),
           go("hand", null, "Main"),

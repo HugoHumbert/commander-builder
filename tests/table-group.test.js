@@ -157,3 +157,39 @@ describe("groupes de cartes identiques", () => {
     assert.equal(Core.combatDamage(s).p2.n, 3);
   });
 });
+
+describe("groupes et attaches", () => {
+  test("régression : deux équipements identiques attachés à des créatures différentes ne se groupent pas", () => {
+    const s = table(2);
+    ["e0", "e1"].forEach((id, k) =>
+      act(s, "p1", {
+        type: "token",
+        pid: "p1",
+        card: {
+          id,
+          name: "Hache",
+          tl: "Token Artifact — Equipment",
+          x: 40 + k * 9,
+          y: 40,
+        },
+      }),
+    );
+    act(s, "p1", { type: "attach", cid: "e0", to: "g0" });
+    act(s, "p1", { type: "attach", cid: "e1", to: "g1" });
+    act(s, "p1", { type: "group", cids: ["e0", "e1"] });
+    assert.equal(s.cards.e0.grp || null, null);
+    assert.equal(s.cards.e1.grp || null, null);
+    // groupées avant d'être attachées : celle qu'on attache sort du groupe
+    act(s, "p1", { type: "attach", cid: "e0", to: null });
+    act(s, "p1", { type: "attach", cid: "e1", to: null });
+    act(s, "p1", { type: "group", cids: ["e0", "e1"] });
+    assert.ok(s.cards.e0.grp);
+    act(s, "p1", { type: "attach", cid: "e0", to: "g0" });
+    assert.equal(s.cards.e0.grp || null, null);
+    assert.equal(
+      s.cards.e1.grp || null,
+      null,
+      "groupe d'une seule carte défait",
+    );
+  });
+});

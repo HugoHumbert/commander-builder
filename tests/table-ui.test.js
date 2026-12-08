@@ -1833,6 +1833,42 @@ describe("menus du clic droit", () => {
     assert.equal(t.$("#modal").style.display, "none");
   });
 
+  test("régression : la sélection survit aux filtres ; les cartes masquées sélectionnées sont signalées et suivent l'action", async () => {
+    const { t } = await seated();
+    t.run("openViewer({ pid: myId, zone: 'library' })");
+    await t.painted();
+    const name = (id) => t.run(`S.cards["${id}"].name`);
+    const lib = myZone(t, "library");
+    // deux cartes de la bibliothèque aux noms différents (la main de départ est tirée au sort)
+    const bolt = lib[0],
+      sol = lib.find((id) => name(id) !== name(bolt));
+    const filter = (v) => {
+      const f = t.$("#vfilter");
+      f.value = v;
+      f.dispatchEvent(new t.window.Event("input"));
+    };
+    filter(name(bolt));
+    t.$(`#vgrid [data-vcid="${bolt}"] .card`).click();
+    filter(name(sol));
+    assert.equal(t.$(`#vgrid [data-vcid="${bolt}"]`), null, "masqué");
+    assert.equal(
+      t.$("#vcount").textContent,
+      "1 carte sélectionnée (1 masquée par le filtre)",
+    );
+    t.$(`#vgrid [data-vcid="${sol}"] .card`).click();
+    assert.equal(
+      t.$("#vcount").textContent,
+      "2 cartes sélectionnées (1 masquée par le filtre)",
+    );
+    filter("");
+    assert.ok(t.$(`#vgrid [data-vcid="${bolt}"]`).classList.contains("pick"));
+    filter(name(sol));
+    t.$('#vbar [data-vsel="hand"]').click();
+    await t.painted();
+    assert.ok(myZone(t, "hand").includes(bolt), "la carte masquée suit");
+    assert.ok(myZone(t, "hand").includes(sol));
+  });
+
   test("régression : chez un invité, plusieurs cartes posées sur le champ depuis la fenêtre ne s'empilent pas au même endroit", async () => {
     const hub = makeHub();
     const { code } = await seated({ hub });

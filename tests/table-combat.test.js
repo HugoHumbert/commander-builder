@@ -233,3 +233,38 @@ describe("blessures menaçantes", () => {
     );
   });
 });
+
+describe("régressions du combat", () => {
+  test("un attaquant de force négative n'inflige rien (pas de PV gagnés)", () => {
+    const s = table(2);
+    act(s, "p1", { type: "pt", cid: "p1-a", p: -5, t: 0 }); // Ours 2/2 → -3/2
+    cb(s, "p1", { op: "start", defs: ["p2"] });
+    cb(s, "p1", { op: "att", cids: ["p1-a", "p1-c"], to: "p2" });
+    readyAll(s);
+    readyAll(s);
+    cb(s, "p1", { op: "finish" });
+    assert.equal(s.players.p2.life, 40 - 4, "seul le Géant 4/4 compte");
+  });
+
+  test("régression : un attaquant bloqué reste bloqué si son bloqueur quitte le champ (CR 509.1h)", () => {
+    const s = table(2);
+    cb(s, "p1", { op: "start", defs: ["p2"] });
+    cb(s, "p1", { op: "att", cids: ["p1-c"], to: "p2" });
+    readyAll(s);
+    cb(s, "p2", { op: "blk", cids: ["p2-a"], on: "p1-c" });
+    readyAll(s);
+    assert.equal(s.combat.step, "damage");
+    // le bloqueur est détruit avant les blessures
+    act(s, "p2", {
+      type: "move",
+      cid: "p2-a",
+      to: { pid: "p2", zone: "graveyard" },
+    });
+    cb(s, "p1", { op: "finish" });
+    assert.equal(
+      s.players.p2.life,
+      40,
+      "le Géant bloqué n'atteint pas le joueur",
+    );
+  });
+});
