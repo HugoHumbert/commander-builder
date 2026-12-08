@@ -83,17 +83,82 @@ async function passTurn() {
 $("#bend").onclick = openEnd;
 setTrim(trim);
 setLayout(side);
-$("#blayout").onclick = () => {
-  setLayout(!side);
+/* ---------- Réglages : panneau sous le bouton ⚙, à l'écart des boutons de jeu ---------- */
+function setPanel(open) {
+  const p = $("#setp"),
+    b = $("#bset");
+  p.hidden = !open;
+  b.setAttribute("aria-expanded", String(open));
+  b.classList.toggle("on", open);
+  if (!open) return;
+  const r = b.getBoundingClientRect();
+  p.style.top = r.bottom + 6 + "px";
+  p.style.right = Math.max(8, innerWidth - r.right) + "px";
+}
+$("#bset").onclick = () => setPanel($("#setp").hidden);
+// un clic ailleurs ou Échap referme le panneau (un réglage, non)
+document.addEventListener("pointerdown", (e) => {
+  if ($("#setp").hidden || !e.target.closest) return;
+  if (!e.target.closest("#setp, #bset")) setPanel(false);
+});
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key !== "Escape" || $("#setp").hidden) return;
+    setPanel(false);
+    e.stopImmediatePropagation();
+  },
+  true,
+);
+$("#blayout").onchange = (e) => {
+  setLayout(e.target.checked);
   render();
 };
-$("#btrim").onclick = () => setTrim(!trim);
-$("#bsound").onclick = () => {
-  muted = !muted;
+$("#btrim").onchange = (e) => setTrim(e.target.checked);
+$("#bsound").onchange = (e) => {
+  muted = !e.target.checked;
   store("cmdtable-muted", muted);
-  soundIcon();
   if (!muted) sfx("tick");
 };
+$("#showcur").checked = curShow;
+$("#showcur").onchange = (e) => setCursors(e.target.checked);
+$("#pipe").checked = pipeOn;
+$("#pipe").onchange = (e) => {
+  setPipe(e.target.checked);
+  if (pipeOn) {
+    pipeAt = Date.now();
+    if (muted) toast("Les sons sont coupés (réglage « Sons »).");
+    else sfx("pipe");
+  }
+};
+// écouter chaque son (le tuyau à la place, s'il est activé)
+$("#slisten").replaceChildren(
+  h("small", {}, "Écouter :"),
+  ...[
+    ["draw", "Pioche"],
+    ["place", "Poser"],
+    ["tap", "Engager"],
+    ["flip", "Retourner"],
+    ["shuffle", "Mélange"],
+    ["dice", "Dé"],
+    ["tick", "Compteur"],
+    ["turn", "Tour"],
+    ["myturn", "Mon tour"],
+    ["hurry", "On me presse"],
+  ].map(([k, label]) =>
+    h(
+      "button",
+      {
+        class: "pill",
+        onclick: () => {
+          if (muted) toast("Les sons sont coupés (réglage « Sons »).");
+          else sfx(pipeOn ? "pipe" : k);
+        },
+      },
+      label,
+    ),
+  ),
+);
 $("#bhelp").onclick = openHelp;
 $("#bleave").onclick = leaveTable;
 $("#bzout").onclick = () => zoomStep(-1);
@@ -104,17 +169,20 @@ $("#bhome").onclick = goHome;
 // journal : le titre le masque, l'onglet à droite le rouvre (mémorisé)
 function setLog(on) {
   document.body.classList.toggle("nolog", !on);
+  $("#showlog").checked = !!on;
   store("cmdtable-log", on);
   render();
 }
 $("#loghide").onclick = () => setLog(false);
 $("#logtab").onclick = () => setLog(true);
+$("#showlog").onchange = (e) => setLog(e.target.checked);
 {
   const lo = store("cmdtable-log");
   document.body.classList.toggle(
     "nolog",
     lo === false || (lo == null && innerWidth <= 800),
   );
+  $("#showlog").checked = !document.body.classList.contains("nolog");
 }
 $("#bcode").onclick = () => {
   const txt = /^https?:/.test(location.protocol)

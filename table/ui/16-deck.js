@@ -723,84 +723,146 @@ function openDeck(preId) {
   const count = (d) =>
       (d.cards || d.entries || []).reduce((n, c) => n + (c.qty | 0 || 1), 0),
     nprox = (d) =>
-      (d.cards || d.entries || []).filter((c) => c.proxyImg || c.custom).length;
-  const pill = (d, name, attr, fn) =>
-    h(
-      "button",
-      { class: "pill", [attr]: name, onclick: fn },
-      name + " ",
-      h("b", {}, count(d) + (nprox(d) ? " · 🖼 " + nprox(d) : "")),
+      (d.cards || d.entries || []).filter((c) => c.proxyImg || c.custom).length,
+    plural = (n, w) => n + " " + w + (n > 1 ? "s" : "");
+  // Une seule liste : les decks de l'éditeur (lus à chaque ouverture et à chaque
+  // modification dans un autre onglet, donc toujours à jour), puis les decks importés
+  // ici. La copie gardée d'un deck de l'éditeur déjà joué n'est pas montrée : la
+  // version de l'éditeur la remplace.
+  const pick = h("div", { class: "dpick", id: "dpick" });
+  let chosen = null;
+  const savedDeck = (k) =>
+    saved[k].entries ? saved[k] : { entries: parseDeck(saved[k].text).entries };
+  const loadSaved = (k) => {
+    const d = saved[k];
+    load(
+      k,
+      d.entries
+        ? entriesOf({ cards: d.entries })
+        : parseDeck(d.text).entries.map((e) =>
+            Object.assign(e, { custom: (d.custom || {})[e.name] || "" }),
+          ),
+      d.back,
     );
-  const savedNames = Object.keys(saved);
-  openModal("Charger un deck", [
-    h(
+  };
+  const row = (d, name, kind, fn) => {
+    const key = kind + ":" + name,
+      n = count(d),
+      p = nprox(d);
+    return h(
       "div",
-      { class: "rowf" },
-      h("h4", {}, "Decks de l'éditeur"),
-      eds.length
-        ? eds.map((d) =>
-            pill(d, d.name, "data-ed", () =>
-              load(d.name, entriesOf(d), d.back),
-            ),
-          )
-        : h(
-            "small",
-            { style: "color:var(--mute)" },
-            "Aucun deck trouvé dans ce navigateur : ouvre l'éditeur de decks ici, ou importe son export JSON ci-dessous.",
-          ),
-    ),
-    savedNames.length
-      ? h(
-          "div",
-          { class: "rowf" },
-          h("h4", {}, "Déjà joués ici"),
-          savedNames.map((k) =>
-            pill(
-              saved[k].entries
-                ? saved[k]
-                : { entries: parseDeck(saved[k].text).entries },
-              k,
-              "data-saved",
-              () => {
-                const d = saved[k];
-                load(
-                  k,
-                  d.entries
-                    ? entriesOf({ cards: d.entries })
-                    : parseDeck(d.text).entries.map((e) =>
-                        Object.assign(e, {
-                          custom: (d.custom || {})[e.name] || "",
-                        }),
-                      ),
-                  d.back,
-                );
-              },
-            ),
-          ),
-        )
-      : null,
-    h(
-      "div",
-      { class: "rowf" },
-      h("h4", {}, "Importer"),
-      file,
+      { class: "drow" },
       h(
         "button",
         {
-          id: "dpaste",
-          onclick: () => {
-            paste.hidden = !paste.hidden;
+          class: "dpk" + (chosen === key ? " on" : ""),
+          [kind === "ed" ? "data-ed" : "data-saved"]: name,
+          onclick: (e) => {
+            chosen = key;
+            pick
+              .querySelectorAll(".dpk.on")
+              .forEach((b) => b.classList.remove("on"));
+            e.currentTarget.classList.add("on");
+            fn();
           },
         },
-        "Coller une liste…",
+        h("span", { class: "dnm" }, name),
+        h(
+          "span",
+          { class: "dmeta" },
+          plural(n, "carte") + (p ? " · " + plural(p, "proxy") : ""),
+        ),
+        h("span", { class: "dsrc" }, kind === "ed" ? "éditeur" : "importé"),
       ),
-    ),
-    paste,
-    h("div", { class: "rowf" }, dn, goBtn),
-    info,
-    warn,
-    list,
-  ]);
+      kind === "saved"
+        ? h(
+            "button",
+            {
+              class: "dx",
+              "data-forget": name,
+              title: "Oublier ce deck importé",
+              onclick: () => {
+                delete saved[name];
+                store("cmdtable-decks", saved);
+                if (chosen === key) chosen = null;
+                fillPick();
+              },
+            },
+            "×",
+          )
+        : null,
+    );
+  };
+  const fillPick = () => {
+    const ed = editorDecks(),
+      edNames = new Set(ed.map((d) => d.name)),
+      rows = ed.map((d) =>
+        row(d, d.name, "ed", () => load(d.name, entriesOf(d), d.back)),
+      );
+    Object.keys(saved)
+      .filter((k) => !edNames.has(k))
+      .forEach((k) =>
+        rows.push(row(savedDeck(k), k, "saved", () => loadSaved(k))),
+      );
+    pick.replaceChildren(
+      ...(rows.length
+        ? rows
+        : [
+            h(
+              "small",
+              { style: "color:var(--mute)" },
+              "Aucun deck dans ce navigateur : ouvre l'éditeur de decks ici, ou importe une liste ci-dessous.",
+            ),
+          ]),
+    );
+  };
+  fillPick();
+  // l'éditeur enregistre à chaque modification : la liste suit un autre onglet
+  const onStorage = (e) => {
+    if (e.key === "mtg-cmdr-decks") fillPick();
+  };
+  addEventListener("storage", onStorage);
+  openModal(
+    "Charger un deck",
+    [
+      h(
+        "div",
+        { class: "dsec" },
+        pick,
+        h(
+          "small",
+          { class: "dhint" },
+          "Les decks de l'éditeur sont toujours dans leur dernière version, même sans cliquer sur Enregistrer. Les decks importés restent dans ce navigateur.",
+        ),
+      ),
+      h(
+        "div",
+        { class: "rowf" },
+        h("h4", {}, "Importer"),
+        file,
+        h(
+          "button",
+          {
+            id: "dpaste",
+            onclick: () => {
+              paste.hidden = !paste.hidden;
+            },
+          },
+          "Coller une liste…",
+        ),
+      ),
+      paste,
+      h("div", { class: "rowf" }, dn, goBtn),
+      info,
+      warn,
+      list,
+    ],
+    { onClose: () => removeEventListener("storage", onStorage) },
+  );
   const pre = preId && eds.find((d) => d.id === preId);
-  if (pre) load(pre.name, entriesOf(pre), pre.back);
+  if (pre) {
+    chosen = "ed:" + pre.name;
+    fillPick();
+    load(pre.name, entriesOf(pre), pre.back);
+  }
 }

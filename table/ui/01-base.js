@@ -42,6 +42,7 @@ function decorate() {
     ["#bturn", "hourglass"],
     ["#bend", "flag"],
     ["#bleave", "door"],
+    ["#bset", "gear"],
   ].forEach(([sel, n]) => {
     const b = $(sel);
     if (!b || b.querySelector(".ico")) return;
@@ -59,11 +60,10 @@ function decorate() {
   }
   soundIcon();
 }
+// case « Sons » des réglages
 function soundIcon() {
   const b = $("#bsound");
-  if (!b) return;
-  b.replaceChildren(ico(muted ? "mute" : "sound"));
-  b.setAttribute("aria-label", muted ? "Sons coupés" : "Sons activés");
+  if (b) b.checked = !muted;
 }
 const ZICO = {
   command: "crown",

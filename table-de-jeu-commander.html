@@ -169,6 +169,21 @@
         <circle cx="12" cy="16.9" r=".9" fill="currentColor" stroke="none" />
       </symbol>
       <symbol
+        id="i-gear"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <circle cx="12" cy="12" r="3" />
+        <path
+          d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6"
+        />
+        <circle cx="12" cy="12" r="6.6" />
+      </symbol>
+      <symbol
         id="i-scroll"
         viewBox="0 0 24 24"
         fill="none"
@@ -375,6 +390,7 @@
           Dégager tout
         </button>
         <button id="bturn" title="Passer le tour (N)">Tour suivant</button>
+        <span class="tsep"></span>
         <span class="zoomctl"
           ><button id="bzout" title="Dézoomer le plateau (Ctrl + molette)">
             −</button
@@ -387,13 +403,54 @@
             +
           </button></span
         >
-        <button id="blayout"></button>
         <button
-          id="btrim"
-          title="Images proxy : rogner les fonds perdus (format découpé)"
-        ></button>
-        <button id="bsound" title="Sons"></button>
-        <button id="bhelp" title="Raccourcis">?</button>
+          id="bset"
+          title="Réglages"
+          aria-haspopup="true"
+          aria-expanded="false"
+          aria-controls="setp"
+        >
+          Réglages
+        </button>
+        <div id="setp" role="dialog" aria-label="Réglages" hidden>
+          <h3>Réglages</h3>
+          <label class="srow"
+            ><input type="checkbox" id="blayout" /><span
+              >Plateaux côte à côte<small
+                >Sinon : les adversaires au-dessus de mon plateau</small
+              ></span
+            ></label
+          >
+          <label class="srow"
+            ><input type="checkbox" id="btrim" /><span
+              >Proxys découpés<small
+                >Masque les fonds perdus des images proxy</small
+              ></span
+            ></label
+          >
+          <label class="srow"
+            ><input type="checkbox" id="showcur" /><span
+              >Curseurs des autres joueurs</span
+            ></label
+          >
+          <label class="srow"
+            ><input type="checkbox" id="showlog" /><span>Journal</span></label
+          >
+          <label class="srow"
+            ><input type="checkbox" id="bsound" /><span>Sons</span></label
+          >
+          <div class="slisten" id="slisten"></div>
+          <label class="srow pipe"
+            ><input type="checkbox" id="pipe" /><span
+              >🔩 Mode tuyau métallique<small
+                >Un grand « clang » à chaque action, pour toi seulement. Ça ne
+                sert à rien.</small
+              ></span
+            ></label
+          >
+        </div>
+        <button id="bhelp" title="Aide et raccourcis">?</button>
+        <span class="tsep"></span>
         <button
           id="bend"
           class="danger"

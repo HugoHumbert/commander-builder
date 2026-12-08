@@ -86,13 +86,7 @@ function setLayout(on) {
   store("cmdtable-layout", side ? null : "rows");
   document.body.classList.toggle("side", side);
   const b = $("#blayout");
-  if (!b) return;
-  // l'icône montre la disposition qu'on obtient en cliquant
-  b.replaceChildren(ico(side ? "rows" : "cols"));
-  b.title = side
-    ? "Disposition : côte à côte (clic : plateaux l'un au-dessus de l'autre)"
-    : "Disposition : l'un au-dessus de l'autre (clic : plateaux côte à côte)";
-  b.setAttribute("aria-label", b.title);
+  if (b) b.checked = side;
 }
 let trim = store("cmdtable-trim") === true;
 function setTrim(on) {
@@ -100,14 +94,7 @@ function setTrim(on) {
   store("cmdtable-trim", trim || null);
   document.body.classList.toggle("trim", trim);
   const b = $("#btrim");
-  if (!b) return;
-  b.replaceChildren(ico("trim"));
-  b.classList.toggle("on", trim);
-  b.setAttribute("aria-pressed", String(trim));
-  b.setAttribute(
-    "aria-label",
-    trim ? "Proxys découpés (fonds perdus masqués)" : "Proxys entiers",
-  );
+  if (b) b.checked = trim;
 }
 function paintImg(e, ref) {
   if (!ref) return false;

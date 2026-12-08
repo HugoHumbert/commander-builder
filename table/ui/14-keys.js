@@ -132,45 +132,6 @@ function openHelp() {
     ["Maj + clic sur ± des PV", "±5"],
     ["Échap", "Fermer / désélectionner"],
   ];
-  const pipeBox = h(
-    "label",
-    { class: "pipe" },
-    h("input", {
-      type: "checkbox",
-      id: "pipe",
-      onchange: (e) => {
-        setPipe(e.target.checked);
-        if (pipeOn) {
-          pipeAt = Date.now();
-          if (muted) toast("Les sons sont coupés (bouton 🔇).");
-          else sfx("pipe");
-        }
-      },
-    }),
-    "🔩 Mode tuyau métallique : un grand « clang » à chaque action, pour toi seulement. Ça ne sert à rien.",
-  );
-  const curBox = h(
-    "label",
-    { class: "pipe" },
-    h("input", {
-      type: "checkbox",
-      id: "showcur",
-      onchange: (e) => setCursors(e.target.checked),
-    }),
-    "🖱️ Afficher les curseurs des autres joueurs",
-  );
-  const sounds = [
-    ["draw", "Pioche"],
-    ["place", "Poser"],
-    ["tap", "Engager"],
-    ["flip", "Retourner"],
-    ["shuffle", "Mélange"],
-    ["dice", "Dé"],
-    ["tick", "Compteur"],
-    ["turn", "Tour"],
-    ["myturn", "Mon tour"],
-    ["hurry", "On me presse"],
-  ];
   openModal(
     "Aide et raccourcis",
     [
@@ -183,28 +144,11 @@ function openHelp() {
         ]),
       ),
       h(
-        "div",
-        { class: "rowf" },
-        h("h4", {}, "Écouter les sons"),
-        sounds.map((x) =>
-          h(
-            "button",
-            {
-              class: "pill",
-              onclick: () => {
-                if (muted) toast("Les sons sont coupés (bouton 🔇).");
-                else sfx(pipeOn ? "pipe" : x[0]);
-              },
-            },
-            x[1],
-          ),
-        ),
+        "small",
+        { style: "color:var(--mute)" },
+        "Disposition, sons, curseurs, journal… : bouton Réglages, en haut à droite.",
       ),
-      curBox,
-      pipeBox,
     ],
     { small: true },
   );
-  curBox.firstChild.checked = curShow;
-  pipeBox.firstChild.checked = pipeOn;
 }

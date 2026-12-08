@@ -171,7 +171,47 @@ describe("decks de l'éditeur", () => {
     const t = await open({ editor: DECK });
     await t.host();
     await waitFor(() => t.$('[data-ed="Rakdos"]'));
-    assert.match(t.$('[data-ed="Rakdos"]').textContent, /Rakdos 21 · 🖼 2/);
+    assert.match(
+      t.$('[data-ed="Rakdos"]').textContent,
+      /Rakdos.*21 cartes.*2 proxys/,
+    );
+  });
+
+  test("une seule liste de decks : la version de l'éditeur remplace l'ancienne copie, les decks importés se retirent", async () => {
+    const old = { entries: [{ name: "Sol Ring", qty: 1 }], back: "" };
+    const t = await open({
+      editor: DECK,
+      local: { "cmdtable-decks": { Rakdos: old, "Deck importé": old } },
+    });
+    await t.host();
+    await waitFor(() => t.$('[data-ed="Rakdos"]'));
+    // Rakdos n'apparaît qu'une fois, dans sa version de l'éditeur (à jour)
+    assert.equal(t.$$('[data-saved="Rakdos"]').length, 0);
+    assert.equal(t.$$("#dpick [data-ed], #dpick [data-saved]").length, 2);
+    assert.match(t.$('[data-ed="Rakdos"]').textContent, /éditeur/);
+    const imp = t.$('[data-saved="Deck importé"]');
+    assert.match(imp.textContent, /Deck importé.*1 carte(?!s).*importé/);
+    // choisir un deck le met en évidence
+    t.$('[data-ed="Rakdos"]').click();
+    assert.ok(t.$('[data-ed="Rakdos"]').classList.contains("on"));
+    // oublier un deck importé : retiré de la liste et du stockage
+    t.$('[data-forget="Deck importé"]').click();
+    assert.equal(t.$('[data-saved="Deck importé"]'), null);
+    assert.deepEqual(Object.keys(t.run("store('cmdtable-decks')")), ["Rakdos"]);
+  });
+
+  test("la liste suit l'éditeur ouvert dans un autre onglet (sans enregistrer)", async () => {
+    const t = await open({ editor: DECK });
+    await t.host();
+    await waitFor(() => t.$('[data-ed="Rakdos"]'));
+    // l'éditeur écrit dans localStorage à chaque modification : la table reçoit « storage »
+    t.run(`(() => {
+      const o = JSON.parse(localStorage.getItem("mtg-cmdr-decks"));
+      o.decks.push({ id: "d2", name: "Gruul", groups: [], cards: [{ name: "Sol Ring", qty: 1 }] });
+      localStorage.setItem("mtg-cmdr-decks", JSON.stringify(o));
+      window.dispatchEvent(new StorageEvent("storage", { key: "mtg-cmdr-decks" }));
+    })()`);
+    assert.ok(t.$('[data-ed="Gruul"]'));
   });
 
   test("les images proxy de l'éditeur sont reprises : fichier d'un dossier autorisé et lien web", async () => {
@@ -432,7 +472,7 @@ describe("decks de l'éditeur", () => {
     assert.ok(!t.document.body.classList.contains("trim"));
     t.$("#btrim").click();
     assert.ok(t.document.body.classList.contains("trim"));
-    assert.equal(t.$("#btrim").getAttribute("aria-pressed"), "true");
+    assert.equal(t.$("#btrim").checked, true);
     assert.equal(t.run("store('cmdtable-trim')"), true);
     t.$("#btrim").click();
     assert.ok(!t.document.body.classList.contains("trim"));
@@ -1663,15 +1703,15 @@ describe("sons", () => {
     assert.ok(host.run("typeof SOUNDS.myturn") === "function");
   });
 
-  test("easter egg : le tuyau métallique résonne à chaque action une fois activé dans l'aide", async () => {
+  test("easter egg : le tuyau métallique résonne à chaque action une fois activé dans les réglages", async () => {
     const { t } = await seated();
     t.run("window.played = []; sfx = (n) => played.push(n)");
     await t.act({ type: "draw", pid: t.run("myId"), n: 1 });
     assert.ok(!t.run("played").includes("pipe"), "désactivé par défaut");
 
-    t.$("#bhelp").click();
+    t.$("#bset").click();
     const box = t.$("#pipe");
-    assert.ok(box, "case à cocher dans l'aide");
+    assert.ok(box, "case à cocher dans les réglages");
     assert.equal(box.checked, false);
     box.click();
     assert.equal(t.run("localStorage.getItem('cmdtable-pipe')"), "true");
@@ -1690,9 +1730,8 @@ describe("sons", () => {
     assert.deepEqual(t.run("played"), ["draw"]);
 
     // case cochée : les boutons « Écouter les sons » jouent aussi le tuyau
-    t.$("#bhelp").click();
     t.run("played.length = 0");
-    const pill = t.$$("#modal .pill").find((b) => b.textContent === "Pioche");
+    const pill = t.$$("#setp .pill").find((b) => b.textContent === "Pioche");
     pill.click();
     assert.deepEqual(t.run("played"), ["pipe"]);
 
@@ -2223,6 +2262,49 @@ describe("menus du clic droit", () => {
     await t.act({ type: "transform", cid: v.id });
     await t.painted();
     assert.equal(badge(), "5/5");
+  });
+
+  test("réglages : un panneau à part, à l'écart des boutons de jeu", async () => {
+    const { t } = await seated();
+    const top = [...t.$("#top").children].map((e) => e.id || e.className);
+    // les boutons de jeu d'abord, puis une séparation, puis les réglages
+    assert.ok(top.indexOf("bset") > top.indexOf("bturn"));
+    assert.ok(
+      top.slice(top.indexOf("bturn"), top.indexOf("bset")).includes("tsep"),
+    );
+    for (const id of [
+      "blayout",
+      "btrim",
+      "bsound",
+      "showcur",
+      "showlog",
+      "pipe",
+    ])
+      assert.ok(t.$("#setp #" + id), id + " dans les réglages");
+    const p = t.$("#setp");
+    assert.ok(p.hidden);
+    t.$("#bset").click();
+    assert.ok(!p.hidden);
+    assert.equal(t.$("#bset").getAttribute("aria-expanded"), "true");
+    // un réglage ne ferme pas le panneau
+    t.$("#btrim").click();
+    assert.ok(!p.hidden);
+    // le journal se règle aussi d'ici
+    t.$("#showlog").click();
+    assert.equal(
+      t.document.body.classList.contains("nolog"),
+      !t.$("#showlog").checked,
+    );
+    // Échap ou un clic ailleurs le ferment
+    t.run(
+      'document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))',
+    );
+    assert.ok(p.hidden);
+    t.$("#bset").click();
+    t.run(
+      'document.querySelector("#table").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }))',
+    );
+    assert.ok(p.hidden);
   });
 
   test("régression : aucune fenêtre n'affiche d'élément brut « [object … ] »", async () => {
@@ -2912,11 +2994,11 @@ describe("main des adversaires et curseurs", () => {
     assert.equal(host.run(`curs[${JSON.stringify(bobId)}]`), null);
   });
 
-  test("on peut masquer les curseurs des autres dans l'aide", async () => {
+  test("on peut masquer les curseurs des autres dans les réglages", async () => {
     const { host, bob, carol } = await threeSeats();
     move(bob, `#opps [data-head="${host.run("myId")}"]`);
     await waitFor(() => curOf(carol, "Bob"));
-    carol.run("openHelp()");
+    carol.$("#bset").click();
     const box = carol.$("#showcur");
     assert.equal(box.checked, true);
     box.checked = false;
@@ -2988,7 +3070,7 @@ describe("dos des cartes personnalisé", () => {
     assert.ok(lib.classList.contains("px"), "fonds perdus repérés");
     t.$("#btrim").click();
     assert.ok(t.document.body.classList.contains("trim"));
-    // relancé depuis « Déjà joués ici » : le dos est gardé
+    // relancé depuis la copie gardée (cmdtable-decks) : le dos est gardé
     assert.equal(
       t.run("store('cmdtable-decks')").Rakdos.back,
       "https://ex.test/dos.png",
