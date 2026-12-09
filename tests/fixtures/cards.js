@@ -318,4 +318,21 @@ const TOKENS = [
   },
 ];
 
-module.exports = { CARDS, TOKENS };
+// Autres impressions (servies par /cards/collection avec { set, collector_number }
+// et par /cards/:set/:numéro) : mêmes données, autre image
+const PRINTS = [
+  {
+    ...CARDS.find((c) => c.name === "Lightning Bolt"),
+    set: "2x2",
+    collector_number: "117",
+    image_uris: img("bolt-2x2"),
+  },
+  {
+    ...CARDS.find((c) => c.name === "Sol Ring"),
+    set: "c21",
+    collector_number: "263",
+    image_uris: img("sol-c21"),
+  },
+];
+
+module.exports = { CARDS, TOKENS, PRINTS };

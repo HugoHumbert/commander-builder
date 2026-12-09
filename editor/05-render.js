@@ -182,7 +182,8 @@ function render() {
 }
 function rowEl(it) {
   const c = cardOf(it.name);
-  const image = c ? enImg(c) : "";
+  const pc = printOf(it),
+    image = pc ? enImg(pc) : "";
   const r = document.createElement("div");
   r.className = "row";
   const dfc =
@@ -334,10 +335,10 @@ function rowEl(it) {
   });
   const nm = r.querySelector(".nm");
   if (image) {
-    nm.addEventListener("mouseenter", (e) => showPrev(it.name, e));
+    nm.addEventListener("mouseenter", (e) => showPrev(it, e));
     nm.addEventListener("mousemove", movePrev);
     nm.addEventListener("mouseleave", hidePrev);
-    nm.addEventListener("click", () => showModal(it.name));
+    nm.addEventListener("click", () => showModal(it));
   }
   return r;
 }

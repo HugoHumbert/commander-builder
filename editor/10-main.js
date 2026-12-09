@@ -136,6 +136,11 @@ async function hydrateActive() {
       await fetchCollection(missing);
     } catch (e) {}
   }
+  // impressions choisies (édition + numéro)
+  if (d.cards.some((c) => printKey(c) && !prints[printKey(c)]))
+    try {
+      await fetchPrints(d.cards);
+    } catch (e) {}
   if (d.cards.length && !d.cards.some((c) => cardOf(c.name))) {
     $("#status").style.display = "flex";
     $("#status").innerHTML = esc(t("scryfallDown"));

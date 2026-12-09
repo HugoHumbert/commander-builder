@@ -167,6 +167,86 @@ describe("éditions françaises", () => {
 });
 
 describe("decks de l'éditeur", () => {
+  test("régression : l'édition choisie dans l'éditeur (ou dans une liste collée) est celle affichée en jeu", async () => {
+    const t = await open({
+      editor: editorDeck([
+        { name: JUDITH, cmd: true },
+        { name: "Lightning Bolt", set: "2x2", cn: "117" },
+        { name: "Counterspell" },
+        { name: "Mountain", qty: 10 },
+      ]),
+    });
+    await t.host();
+    await t.pickEditorDeck("Rakdos");
+    await t.play();
+    assert.match(cardsNamed(t, "Lightning Bolt")[0].img, /bolt-2x2/);
+    assert.match(cardsNamed(t, "Counterspell")[0].img, /counterspell\.jpg/);
+    // liste collée (Archidekt, Moxfield) : l'édition et le numéro sont lus
+    const e = t.run(
+      `parseDeck(${JSON.stringify("1x Lightning Bolt (2X2) 117 [Instant]\n1 Sol Ring (C21) 263 *F*\n1 Counterspell")})`,
+    ).entries;
+    assert.deepEqual(
+      e.map((x) => [x.name, x.set || "", x.cn || ""]),
+      [
+        ["Lightning Bolt", "2x2", "117"],
+        ["Sol Ring", "c21", "263"],
+        ["Counterspell", "", ""],
+      ],
+    );
+  });
+
+  test("édition choisie, table en français : la version française de cette édition, sinon son image anglaise", async () => {
+    const t = await open({
+      editor: editorDeck([
+        { name: JUDITH, cmd: true },
+        { name: "Lightning Bolt", set: "2x2", cn: "117" },
+        { name: "Sol Ring", set: "c21", cn: "263" },
+        { name: "Mountain", qty: 10 },
+      ]),
+      setup(w) {
+        const base = w.fetch;
+        const res = (body, ok = true) => ({
+          ok,
+          status: ok ? 200 : 404,
+          json: async () => body,
+        });
+        w.fetch = async (url, o) => {
+          const u = new URL(url);
+          // Sol Ring existe en français dans l'édition C21, Lightning Bolt pas dans 2X2
+          if (u.pathname === "/cards/c21/263/fr")
+            return res({
+              lang: "fr",
+              printed_name: "Anneau solaire",
+              image_uris: { normal: "https://img.test/sol-c21-fr.jpg" },
+            });
+          if (/\/fr$/.test(u.pathname)) return res({}, false);
+          // la recherche groupée lang:fr trouve une Foudre d'une autre édition
+          if (/lang:fr/.test(u.searchParams.get("q") || ""))
+            return res({
+              data: [
+                {
+                  name: "Lightning Bolt",
+                  lang: "fr",
+                  printed_name: "Foudre",
+                  image_uris: { normal: "https://img.test/bolt-m10-fr.jpg" },
+                },
+              ],
+            });
+          return base(url, o);
+        };
+      },
+    });
+    await t.host();
+    await t.pickEditorDeck("Rakdos");
+    await t.play();
+    const bolt = cardsNamed(t, "Lightning Bolt")[0],
+      sol = cardsNamed(t, "Sol Ring")[0];
+    assert.match(bolt.img, /bolt-2x2/, "pas la Foudre d'une autre édition");
+    assert.equal(bolt.fn, "Foudre", "le nom reste traduit");
+    assert.match(sol.img, /sol-c21-fr/);
+    assert.equal(sol.fn, "Anneau solaire");
+  });
+
   test("la fenêtre de deck s'ouvre à la création de la table et liste les decks de l'éditeur", async () => {
     const t = await open({ editor: DECK });
     await t.host();
@@ -1388,6 +1468,49 @@ describe("jetons", () => {
     assert.match(
       t.run("S.log.map((l) => l.m).join(' ')"),
       /crée un jeton Loup-esprit 2\/2/,
+    );
+  });
+
+  test("jeton perso recto verso (proxy de L'Anneau vous tente) : se transforme comme une carte double face", async () => {
+    const ed = editorDeck([
+      { name: JUDITH, cmd: true },
+      { name: "Mountain", qty: 20 },
+    ]);
+    ed.decks[0].tokens = [
+      {
+        name: "L'Anneau // L'Anneau vous tente",
+        tl: "Emblème",
+        pt: "",
+        img: "https://img.test/ring-proxy.jpg",
+        img2: "https://img.test/ring-tempts-proxy.jpg",
+      },
+    ];
+    const t = await open({ editor: ed });
+    await t.host();
+    await t.pickEditorDeck("Rakdos");
+    await t.play();
+    t.$("#btoken").click();
+    const cell = await waitFor(() => t.$("#tkdeck .cell[data-ctok]"));
+    assert.match(cell.querySelector("small").textContent, /◧/);
+    cell.click();
+    await new Promise((r) => setTimeout(r, 15));
+    await t.painted();
+    const ring = t.run("Object.values(S.cards).find((c) => c.token)");
+    assert.equal(ring.img2, "https://img.test/ring-tempts-proxy.jpg");
+    assert.equal(ring.name2, "L'Anneau vous tente");
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /crée un jeton L'Anneau\./,
+    );
+    await t.act({ type: "transform", cid: ring.id });
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /transforme L'Anneau en L'Anneau vous tente/,
+    );
+    await t.painted();
+    assert.match(
+      t.$(`.bf .card[data-cid="${ring.id}"]`).style.backgroundImage,
+      /ring-tempts-proxy/,
     );
   });
 

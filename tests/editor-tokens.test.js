@@ -25,7 +25,8 @@ test("ajouter des jetons perso : nom, type, F/E, image ; un jeton sans nom n'est
   row.querySelector(".timg").click();
   assert.ok(app.$("#imgDlg").open);
   assert.match(app.$("#imgTitle").textContent, /Image du jeton/);
-  assert.equal(app.$("#imgSides").hidden, true);
+  // un jeton peut avoir un verso : onglets recto / verso
+  assert.equal(app.$("#imgSides").hidden, false);
   app.$("#imgInp").value = "https://ex.test/wolf.png";
   app.$("#imgOk").click();
   // un deuxième jeton laissé vide
@@ -79,5 +80,26 @@ test("les jetons perso suivent le deck : export JSON, import en nouveau deck, aj
     app.run("decks[decks.length - 2].tokens[0].name"),
     "Loup-esprit",
   );
+  app.close();
+});
+
+test("jeton recto verso : une image par face, nom « Recto // Verso »", async () => {
+  const app = await openApp({ stored: deckState([{ name: "Sol Ring" }]) });
+  app.$("#tokBtn").click();
+  app.$("#tokAdd").click();
+  const row = app.$("#tlist .trow");
+  type(row.querySelector(".tn"), "L'Anneau // L'Anneau vous tente");
+  row.querySelector(".timg").click();
+  const tabs = app.$$("#imgSides button");
+  assert.match(tabs[0].textContent, /L'Anneau$/);
+  assert.match(tabs[1].textContent, /L'Anneau vous tente/);
+  app.$("#imgInp").value = "https://ex.test/ring.png";
+  tabs[1].click(); // verso
+  app.$("#imgInp").value = "https://ex.test/ring-tempts.png";
+  app.$("#imgOk").click();
+  const tk = tokensOf(app)[0];
+  assert.equal(tk.img, "https://ex.test/ring.png");
+  assert.equal(tk.img2, "https://ex.test/ring-tempts.png");
+  assert.ok(app.$("#tlist .timg").classList.contains("two"));
   app.close();
 });

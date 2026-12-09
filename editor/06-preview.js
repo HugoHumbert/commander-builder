@@ -4,15 +4,22 @@
 "use strict";
 /* ================= aperçu ================= */
 const prev = $("#prev");
-function showPrev(name, e) {
-  const c = cardOf(name);
+// image française : celle de l'impression choisie si elle existe en français (sinon
+// l'impression choisie, en anglais), ou une impression française quelconque
+function frImgOf(it) {
+  return printKey(it)
+    ? resolvePrintFr(it)
+    : resolveFr(it.name).then((fd) => (fd && fd.img) || null);
+}
+function showPrev(it, e) {
+  const c = printOf(it);
   if (!c) return;
   prev.src = enImg(c);
   prev.classList.add("show");
   movePrev(e);
   if (lang === "fr")
-    resolveFr(name).then((fd) => {
-      if (fd && fd.img && prev.classList.contains("show")) prev.src = fd.img;
+    frImgOf(it).then((u) => {
+      if (u && prev.classList.contains("show")) prev.src = u;
     });
 }
 function showPrevSrc(src, e) {
@@ -36,16 +43,15 @@ function hidePrev() {
 }
 const modal = $("#modal"),
   modalimg = $("#modalimg");
-function showModal(name) {
+function showModal(it) {
   if (matchMedia("(hover:hover)").matches) return;
-  const c = cardOf(name);
+  const c = printOf(it);
   if (!c) return;
   modalimg.src = enImg(c);
   modal.classList.add("show");
   if (lang === "fr")
-    resolveFr(name).then((fd) => {
-      if (fd && fd.img && modal.classList.contains("show"))
-        modalimg.src = fd.img;
+    frImgOf(it).then((u) => {
+      if (u && modal.classList.contains("show")) modalimg.src = u;
     });
 }
 modal.onclick = () => modal.classList.remove("show");

@@ -45,6 +45,66 @@ async function fetchCollection(names) {
     await sleep(110);
   }
 }
+/* Impression choisie : it.set (code d'édition en minuscules) et it.cn (numéro de
+   collection), lus dans une liste importée. Sans elles, l'impression par défaut. */
+const printKey = (it) =>
+  it && it.set && it.cn ? String(it.set).toLowerCase() + "/" + it.cn : "";
+function printOf(it) {
+  return prints[printKey(it)] || cardOf(it.name);
+}
+async function fetchPrints(items) {
+  const want = [];
+  for (const it of items) {
+    const k = printKey(it);
+    if (k && !prints[k] && !want.some((w) => w.k === k)) want.push({ k, it });
+  }
+  for (let i = 0; i < want.length; i += 70) {
+    const part = want.slice(i, i + 70);
+    try {
+      const res = await fetch("https://api.scryfall.com/cards/collection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          identifiers: part.map((w) => ({
+            set: w.k.split("/")[0],
+            collector_number: w.it.cn,
+          })),
+        }),
+      });
+      if (res.ok) {
+        const j = await res.json();
+        for (const c of j.data || []) {
+          const w = part.find(
+            (x) =>
+              x.k === String(c.set).toLowerCase() + "/" + c.collector_number,
+          );
+          // une édition ou un numéro erroné qui désigne une autre carte : ignoré
+          if (
+            w &&
+            normName(c.name.split(" //")[0]) ===
+              normName(w.it.name.split(" //")[0])
+          )
+            prints[w.k] = c;
+        }
+      }
+    } catch (e) {}
+    await sleep(110);
+  }
+}
+// image française de l'impression choisie (même édition), sinon null
+async function resolvePrintFr(it) {
+  const k = printKey(it);
+  if (!k) return null;
+  if (printFr[k] !== undefined) return printFr[k];
+  try {
+    const r = await fetch("https://api.scryfall.com/cards/" + k + "/fr");
+    if (r.ok) {
+      const c = await r.json();
+      return (printFr[k] = enImg(c) || null);
+    }
+  } catch (e) {}
+  return (printFr[k] = null);
+}
 async function searchOne(q) {
   for (const u of [
     "https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(q),

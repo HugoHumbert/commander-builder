@@ -3,7 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM } = require("jsdom");
-const { CARDS, TOKENS } = require("./fixtures/cards");
+const { CARDS, TOKENS, PRINTS } = require("./fixtures/cards");
 
 const ROOT = path.join(__dirname, "..");
 /**
@@ -49,7 +49,13 @@ function fakeScryfall(log) {
       for (const id of JSON.parse(opts.body).identifiers) {
         const c = id.id
           ? CARDS.concat(TOKENS).find((c) => c.id === id.id)
-          : CARDS.find((c) => lc(front(c.name)) === lc(id.name));
+          : id.set
+            ? PRINTS.concat(CARDS).find(
+                (c) =>
+                  c.set === lc(id.set) &&
+                  c.collector_number === String(id.collector_number),
+              )
+            : CARDS.find((c) => lc(front(c.name)) === lc(id.name));
         c ? data.push(c) : not_found.push(id);
       }
       return res({ object: "list", data, not_found });

@@ -238,7 +238,7 @@ function exportJSON() {
 function exportArchidekt() {
   return active()
     .cards.map((it) => {
-      const c = cardOf(it.name);
+      const c = printOf(it);
       let s = `${it.qty}x ${it.name}`;
       if (c && c.set && c.collector_number)
         s += ` (${String(c.set).toUpperCase()}) ${c.collector_number}`;
@@ -294,6 +294,9 @@ async function doImport(txt, here) {
         foil: !!x.foil,
         proxyImg: x.proxyImg || "",
         ...(x.proxyImg2 ? { proxyImg2: x.proxyImg2 } : {}),
+        ...(x.set && x.cn
+          ? { set: String(x.set).toLowerCase(), cn: String(x.cn) }
+          : {}),
       }));
     } catch (e) {
       toast(t("tBadJson"));
@@ -339,9 +342,19 @@ async function doImport(txt, here) {
         .replace(/\^[^^]*\^/g, "")
         .replace(/\*[^*]*\*/g, "")
         .trim(); // [cat] ^have^ *foil*
+      // (SET) 123 : l'impression choisie, gardée sur la carte
+      let set = "",
+        num = "";
       raw = raw
-        .replace(/\s*\([A-Za-z0-9]{2,6}\)(?:\s*[0-9A-Za-z\u2605-]+)?\s*$/, "")
-        .trim(); // (SET) 123
+        .replace(
+          /\s*\(([A-Za-z0-9]{2,6})\)(?:\s*([0-9A-Za-z\u2605-]+))?\s*$/,
+          (_, s, n) => {
+            set = s.toLowerCase();
+            num = n || "";
+            return "";
+          },
+        )
+        .trim();
       let qty = 1,
         cn = raw;
       const mm = raw.match(/^(\d+)\s*[xX]?\s+(.+)$/);
@@ -360,6 +373,7 @@ async function doImport(txt, here) {
         status: "todo",
         foil: isFoil,
         proxyImg: "",
+        ...(set && num ? { set, cn: num } : {}),
       });
     }
   }
@@ -371,6 +385,7 @@ async function doImport(txt, here) {
   $("#status").innerHTML =
     '<span class="spin"></span> ' + esc(t("loadingCards"));
   await fetchCollection(cards.map((c) => c.name));
+  await fetchPrints(cards);
   for (const c of cards) {
     if (!cardOf(c.name)) {
       const r = await searchOne(c.name);
@@ -425,6 +440,11 @@ function mergeInto(d, cards, groups, back, mode, tokens) {
     keep.add(old);
     for (const k of ["variant", "group", "proxyImg", "proxyImg2"])
       if (!old[k] && c[k]) old[k] = c[k];
+    // l'édition donnée par la liste est celle à afficher
+    if (c.set && c.cn) {
+      old.set = c.set;
+      old.cn = c.cn;
+    }
     if (rep) {
       added += Math.max(0, c.qty - old.qty);
       old.qty = c.qty;

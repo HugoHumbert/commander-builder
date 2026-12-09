@@ -444,11 +444,16 @@ const dlgApply = (ref) => {
 let imgSide = 0,
   imgRefs = ["", ""];
 function isDfc(it) {
-  if (it.back !== undefined || it.tok) return false;
+  if (it.back !== undefined) return false;
+  if (it.tok) return true; // un jeton peut avoir un verso (ex. L'Anneau vous tente)
   const c = cardOf(it.name);
   return !!(c && c.card_faces && !c.image_uris) || !!it.proxyImg2;
 }
 function faceNames(it) {
+  if (it.tok) {
+    const n = it.tok.name.split(" // ");
+    return [n[0] || "", n[1] || ""];
+  }
   const c = cardOf(it.name),
     f = (c && c.card_faces) || [];
   return [
@@ -529,7 +534,7 @@ $("#backBtn").onclick = openBackDlg;
 function openTokImg(tk) {
   imgTarget = { tok: tk };
   imgSide = 0;
-  imgRefs = [tk.img || "", ""];
+  imgRefs = [tk.img || "", tk.img2 || ""];
   $("#imgTitle").textContent = t("tokImgTitle");
   $("#imgCard").innerHTML =
     `<span class="icard">${esc(tk.name || t("tokName"))}</span>`;
@@ -563,9 +568,12 @@ function commitImg(v) {
   imgRefs[imgSide] = v;
   const it = imgTarget;
   if (it.tok) {
-    if (v === (it.tok.img || "")) return;
+    const tk = it.tok;
+    if (imgRefs[0] === (tk.img || "") && imgRefs[1] === (tk.img2 || "")) return;
     pushUndo();
-    it.tok.img = v;
+    tk.img = imgRefs[0];
+    if (imgRefs[1]) tk.img2 = imgRefs[1];
+    else delete tk.img2;
     saveAll();
     renderTokens();
     return;

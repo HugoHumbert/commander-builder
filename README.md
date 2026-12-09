@@ -15,7 +15,7 @@ Aucune installation, aucun build, aucun serveur : de simples pages HTML. Ouvre `
 - **Statut de proxy** par carte : pastille cliquable **gris (à faire) → jaune (en cours) → vert (fait)**.
 - **Image du proxy** par carte : bouton 🖼, ou **glisser-déposer** une image directement sur la ligne de la carte. Les images de ton ordinateur sont lues dans tes **dossiers de proxys 📁**, sans être envoyées nulle part (voir plus bas). On peut aussi coller un lien web. Miniature + aperçu au survol.
 - **Dos des cartes** du deck : bouton à côté de 📁 dans la barre du deck, même fenêtre que l'image d'un proxy (fichier d'un dossier de proxys ou lien web). Sur la table de jeu, ce dos s'affiche sur ta pioche, tes cartes face cachée et ta main vue par les adversaires.
-- **Jetons perso** du deck : bouton 🪙 à côté du dos des cartes. Chaque jeton a un nom, un type (ex. « Créature — Loup »), une force / endurance et une image choisie comme celle d'un proxy (fichier d'un dossier de proxys, lien, ou glisser-déposer). À la table, ils apparaissent en premier dans « Créer un jeton » ; sans image, le jeton s'affiche en carte texte. Ils suivent le deck : copie, export et import JSON.
+- **Jetons perso** du deck : bouton 🪙 à côté du dos des cartes. Chaque jeton a un nom, un type (ex. « Créature — Loup »), une force / endurance et une image choisie comme celle d'un proxy (fichier d'un dossier de proxys, lien, ou glisser-déposer). À la table, ils apparaissent en premier dans « Créer un jeton » ; sans image, le jeton s'affiche en carte texte. Un jeton peut être **recto verso** (ex. le proxy de _L'Anneau vous tente_) : nomme-le « L'Anneau // L'Anneau vous tente » et donne une image à chaque face (onglets Recto / Verso de la fenêtre d'image) ; à la table, il se transforme comme une carte double face. Ils suivent le deck : copie, export et import JSON.
 - **Commandant** : désigne une carte comme commandant (couronne ♛) ; groupe dédié en tête de liste.
 - **Compagnon** : le bouton ◈ apparaît sur les cartes qui ont la capacité Compagnon ; un seul par deck, hors des 100 cartes (groupe « Compagnon », section `Companion` de l'export texte, catégorie `[Companion]` d'Archidekt). À la table, il commence dans la zone de commandement ; clic droit → « Payer {3} : mettre le compagnon en main ».
 - **Groupement** par **Type**, **Coût** (avec une catégorie _Coût X_ à part), **Couleur**, ou **Custom**.
@@ -52,6 +52,7 @@ Passe le groupement sur **Custom** → une barre apparaît avec **☷ Gérer les
 
 - **Texte** : `1 Nom de carte` par ligne (sections `Commander` / `Deck` optionnelles).
 - **Format Archidekt** : `1x Nom (SET) 123 [Catégorie]` — les catégories, marqueurs `^Have^` et `*Foil*` sont gérés, et la catégorie `[Commander]` désigne le commandant.
+- **Édition choisie** : quand la liste donne l'édition et le numéro de collection (« 1x Lightning Bolt (2X2) 117 », formats Archidekt, Moxfield, Arena), c'est cette impression qui est affichée, dans l'éditeur comme à la table, et elle est gardée à l'export. En français : la version française de cette édition si elle existe, sinon son image anglaise (le nom reste traduit). Une édition ou un numéro qui désigne une autre carte est ignoré.
 - **MTGA** : `1 Nom (SET) 123`.
 - **JSON** : format natif de l'outil (voir ci-dessous).
 

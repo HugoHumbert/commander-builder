@@ -237,6 +237,7 @@ function cleanTokens(arr) {
       tl: String(x.tl || "").slice(0, 120),
       pt: String(x.pt || "").slice(0, 12),
       img: String(x.img || ""),
+      ...(x.img2 ? { img2: String(x.img2) } : {}),
     }));
 }
 const tokDlg = $("#tokDlg");
@@ -277,6 +278,7 @@ function renderTokens() {
     row.innerHTML = `<button class="pimg timg" title="${esc(t("tokImg"))}">🖼</button><input class="tn" placeholder="${esc(t("tokName"))}" value="${escAttr(tk.name)}"><input class="tt" placeholder="${esc(t("tokType"))}" value="${escAttr(tk.tl)}"><input class="tp" placeholder="${esc(t("tokPt"))}" value="${escAttr(tk.pt)}"><button class="trm" title="✕">✕</button>`;
     const [img, rm] = row.querySelectorAll("button");
     paintImgBtn(img, tk.img);
+    img.classList.toggle("two", !!tk.img2); // verso aussi
     img.onclick = () => openTokImg(tk);
     dropZone(row, (dd) =>
       linkImage(dd, (ref) => {

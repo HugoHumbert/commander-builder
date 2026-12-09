@@ -45,6 +45,9 @@ document.addEventListener("keydown", (e) => {
 });
 const cache = {}; // normName -> EN card
 const frData = {}; // normName -> {img, name} (lazy FR)
+// impression choisie (édition + numéro donnés par une liste importée) : "set/cn" -> carte
+const prints = {};
+const printFr = {}; // "set/cn" -> image française de cette impression, ou null
 // nom FR déjà connu par l'autocomplétion, affiché en attendant la réponse complète
 const frHint = {}; // normName -> nom imprimé en français
 let frFirst = []; // normName des cartes à traduire en priorité (ajoutées à l'instant)

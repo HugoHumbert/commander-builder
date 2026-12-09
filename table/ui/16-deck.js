@@ -15,6 +15,10 @@ function entriesOf(d) {
       foil: !!c.foil,
       custom: c.proxyImg || c.custom || c.proxy || c.image || "",
       custom2: c.proxyImg2 || c.custom2 || "",
+      // impression choisie : édition et numéro de collection
+      ...(c.set && c.cn
+        ? { set: String(c.set).toLowerCase(), cn: String(c.cn) }
+        : {}),
     }));
 }
 // Jetons perso d'un deck de l'éditeur (d.tokens) : image comme un proxy (custom)
@@ -26,6 +30,8 @@ function tokensOf(d) {
       tl: String(t.tl || "").slice(0, 120),
       pt: String(t.pt || "").slice(0, 12),
       custom: String(t.img || t.custom || ""),
+      // verso (jeton double face, ex. L'Anneau vous tente)
+      custom2: String(t.img2 || t.custom2 || ""),
     }));
 }
 function parseDeck(text) {
@@ -64,11 +70,20 @@ function parseDeck(text) {
     }
     if (/\[[^\]]*commander[^\]]*\]/i.test(rest)) cmd = true;
     const comp = compSection || /\[[^\]]*companion[^\]]*\]/i.test(rest);
+    let set = "",
+      cn = "";
     rest = rest
       .replace(/\[[^\]]*\]/g, "")
       .replace(/\^[^^]*\^/g, "")
       .replace(/\*[^*]*\*/g, "")
-      .replace(/\s\([A-Za-z0-9]{2,6}\)(\s+\S+)?\s*$/, "")
+      .replace(/\s\(([A-Za-z0-9]{2,6})\)(?:\s+(\S+))?\s*$/, (_, s, n) => {
+        // (SET) 123 : l'impression choisie
+        if (n) {
+          set = s.toLowerCase();
+          cn = n;
+        }
+        return "";
+      })
       .trim();
     if (rest)
       out.push({
@@ -79,6 +94,8 @@ function parseDeck(text) {
         comp: comp,
         foil: foil,
         custom: "",
+        set: set,
+        cn: cn,
       });
   });
   return { name: "", entries: out };
@@ -406,15 +423,34 @@ async function frenchCards(entries, onProgress) {
       if (!mine[k]) mine[k] = { none: 1, t: now };
     });
   }
+  // impression choisie (édition + numéro) : sa version française seulement, sinon
+  // l'image anglaise de cette édition ; le nom est traduit dans tous les cas
+  const pk = Array.from(
+    new Set(entries.filter(wants).map(printKey).filter(Boolean)),
+  );
+  for (const k of pk) {
+    const m = mine["@" + k];
+    if (m && (m.img || (m.none && now - m.t < FR_NONE_MS))) continue;
+    try {
+      const r = await fetch("https://api.scryfall.com/cards/" + k + "/fr");
+      mine["@" + k] = r.ok
+        ? Object.assign(frOf(await r.json()), { t: now })
+        : { none: 1, t: now };
+    } catch (e) {}
+    await new Promise((res) => setTimeout(res, 90));
+  }
   store("cmdtable-fr", mine);
   entries.forEach((e) => {
     if (!wants(e)) return;
     const k = frKey(e.name),
-      f = mine[k] && mine[k].img ? mine[k] : ed[k];
-    if (!f || !f.img) return;
-    e.img = f.img;
-    if (e.img2 && f.img2) e.img2 = f.img2;
-    e.fn = f.name || "";
+      f = mine[k] && mine[k].img ? mine[k] : ed[k],
+      p = printKey(e) ? mine["@" + printKey(e)] || {} : null;
+    if (f && f.name) e.fn = f.name;
+    const im = p ? (p.img ? p : null) : f;
+    if (!im || !im.img) return;
+    e.img = im.img;
+    if (e.img2 && im.img2) e.img2 = im.img2;
+    if (p && p.name) e.fn = p.name;
   });
 }
 async function fetchCards(entries, onProgress) {
@@ -504,6 +540,45 @@ async function fetchCards(entries, onProgress) {
     e.loy = v ? v.loy : "";
     e.loy2 = v ? v.loy2 : "";
     e.found = !!v;
+  });
+  await fetchPrints(entries, put);
+}
+// Impression choisie (e.set, e.cn) : son image remplace celle par défaut. Une édition
+// ou un numéro qui désigne une autre carte est ignoré.
+const printKey = (e) => (e.set && e.cn ? e.set + "/" + e.cn : "");
+async function fetchPrints(entries, put) {
+  const keys = Array.from(new Set(entries.map(printKey).filter(Boolean))),
+    got = {};
+  for (let i = 0; i < keys.length; i += 75) {
+    try {
+      const r = await fetch("https://api.scryfall.com/cards/collection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          identifiers: keys.slice(i, i + 75).map((k) => ({
+            set: k.split("/")[0],
+            collector_number: k.slice(k.indexOf("/") + 1),
+          })),
+        }),
+      });
+      const j = await r.json();
+      (j.data || []).forEach((d) => {
+        got[String(d.set).toLowerCase() + "/" + d.collector_number] = {
+          name: d.name,
+          v: put(Object.assign({}, d, { all_parts: [] })),
+        };
+      });
+    } catch (e) {}
+    await new Promise((res) => setTimeout(res, 110));
+  }
+  entries.forEach((e) => {
+    const g = got[printKey(e)];
+    if (!g || front(g.name) !== front(e.name)) {
+      e.set = e.cn = "";
+      return;
+    }
+    e.img = g.v.img;
+    e.img2 = g.v.img2;
   });
 }
 let wantDeck = null,
@@ -765,7 +840,10 @@ function openDeck(preId) {
       en.res2 = await resolveCustom(en.custom2);
     }
     prep.back.res = await resolveCustom(prep.back.custom);
-    for (const tk of prep.toks) tk.res = await resolveCustom(tk.custom);
+    for (const tk of prep.toks) {
+      tk.res = await resolveCustom(tk.custom);
+      tk.res2 = await resolveCustom(tk.custom2);
+    }
     drawList();
     summary();
     goBtn.disabled = false;
@@ -804,7 +882,8 @@ function openDeck(preId) {
         prep.entries.filter((en) => local(en.res)).length +
         prep.entries.filter((en) => local(en.res2)).length +
         (local(prep.back.res) ? 1 : 0) +
-        prep.toks.filter((tk) => local(tk.res)).length,
+        prep.toks.filter((tk) => local(tk.res)).length +
+        prep.toks.filter((tk) => local(tk.res2)).length,
       keys = [];
     let i = 0;
     // image finale d'un proxy : URL web, ou clé p:… d'une image locale réduite
@@ -830,7 +909,10 @@ function openDeck(preId) {
       en.final2 = await finalOf(en.res2);
     }
     const back = await finalOf(prep.back.res);
-    for (const tk of prep.toks) tk.final = await finalOf(tk.res);
+    for (const tk of prep.toks) {
+      tk.final = await finalOf(tk.res);
+      tk.final2 = await finalOf(tk.res2);
+    }
     const cards = [];
     prep.entries.forEach((en) => {
       for (let k = 0; k < en.qty; k++)
@@ -873,6 +955,7 @@ function openDeck(preId) {
         comp: !!en.comp,
         foil: en.foil,
         custom: /^data:/.test(en.custom) ? en.res.key || "" : en.custom,
+        ...(en.set && en.cn ? { set: en.set, cn: en.cn } : {}),
         custom2: /^data:/.test(en.custom2 || "")
           ? (en.res2 && en.res2.key) || ""
           : en.custom2 || "",
@@ -887,6 +970,9 @@ function openDeck(preId) {
         img: /^data:/.test(tk.custom)
           ? (tk.res && tk.res.key) || ""
           : tk.custom,
+        img2: /^data:/.test(tk.custom2)
+          ? (tk.res2 && tk.res2.key) || ""
+          : tk.custom2,
       })),
     };
     store("cmdtable-decks", saved);
@@ -905,6 +991,7 @@ function openDeck(preId) {
       tl: tk.tl,
       pt: tk.pt,
       img: tk.final || "",
+      img2: tk.final2 || "",
     }));
     store("cmdtable-ctokens", myCustomTokens);
     const used = S.order

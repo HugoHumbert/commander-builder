@@ -555,6 +555,9 @@ function openToken() {
         tl: t.tl || "",
         pt: t.pt || "",
         img: t.img || "",
+        // verso : se transforme comme une carte double face (nom « Recto // Verso »)
+        img2: t.img2 || "",
+        name2: t.img2 ? String(t.name).split(" // ")[1] || "" : "",
       },
       card = h(
         "div",
@@ -571,7 +574,11 @@ function openToken() {
           onclick: () => make(k),
         },
         card,
-        h("small", {}, k.name + (k.pt ? " " + k.pt : "")),
+        h(
+          "small",
+          {},
+          k.name + (k.pt ? " " + k.pt : "") + (k.img2 ? " ◧" : ""),
+        ),
       );
     if (k.img) paintImg(card, k.img);
     return e;
