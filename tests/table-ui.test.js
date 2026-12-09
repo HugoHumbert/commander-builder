@@ -3214,6 +3214,43 @@ describe("main des adversaires et curseurs", () => {
     assert.equal(host.run(`curs[${JSON.stringify(bobId)}]`), null);
   });
 
+  test("régression : au-dessus de l'en-tête de son plateau, le curseur vu par les autres est sur le même élément", async () => {
+    const { bob, carol } = await threeSeats();
+    const bobId = JSON.stringify(bob.run("myId"));
+    // fausse mise en page : chaque élément de l'en-tête a sa boîte, différente
+    // chez Bob (boutons −/+, poison, rangement) et chez Carol
+    const fake = (t, boxes) =>
+      t.run(`(() => {
+        const boxes = ${JSON.stringify(boxes)};
+        Element.prototype.getBoundingClientRect = function () {
+          const k = Object.keys(boxes).find((s) => this.matches(s));
+          const [l, tp, w, hh] = k ? boxes[k] : [0, 0, 0, 0];
+          return { left: l, top: tp, width: w, height: hh, right: l + w, bottom: tp + hh };
+        };
+      })()`);
+    fake(bob, {
+      "[data-head]": [0, 500, 900, 30],
+      ".pname": [0, 500, 100, 30],
+      ".grp.life > b": [140, 500, 60, 30],
+    });
+    fake(carol, {
+      "[data-head]": [0, 100, 600, 30],
+      ".pname": [0, 100, 100, 30],
+      ".grp.life > b": [110, 100, 60, 30],
+    });
+    // Bob survole le milieu de ses PV
+    bob.run(
+      `document.querySelector('#mine [data-head=' + JSON.stringify(myId) + '] .grp.life > b').dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 170, clientY: 515 }))`,
+    );
+    await waitFor(() => curOf(carol, "Bob"), { msg: "curseur de Bob" });
+    assert.equal(carol.run(`curs[${bobId}].k`), "1:");
+    // chez Carol : au milieu des PV de Bob (110 + 30, 100 + 15)
+    assert.match(
+      curOf(carol, "Bob").style.transform,
+      /translate\(140px, ?115px\)/,
+    );
+  });
+
   test("on peut masquer les curseurs des autres dans les réglages", async () => {
     const { host, bob, carol } = await threeSeats();
     move(bob, `#opps [data-head="${host.run("myId")}"]`);

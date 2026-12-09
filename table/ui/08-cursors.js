@@ -34,11 +34,65 @@ function curTarget(x, y, t) {
     ".bf .card[data-cid],[data-pile],.bf[data-bf],[data-head]",
   );
   if (!el) return null;
-  const a = CUR_ATTR.find((k) => el.hasAttribute(k)),
-    r = el.getBoundingClientRect();
+  const a = CUR_ATTR.find((k) => el.hasAttribute(k));
+  if (a === "data-head") return headTarget(x, y, el);
+  const r = el.getBoundingClientRect();
   return {
     a: a,
     v: el.getAttribute(a),
+    fx: frac(x - r.left, r.width),
+    fy: frac(y - r.top, r.height),
+  };
+}
+// L'en-tête d'un plateau n'a pas le même contenu chez chacun (boutons −/+, poison,
+// rangement chez soi, sablier chez les autres) : on se repère sur un de ses éléments
+// communs (k), le plus proche de la souris, plutôt que sur toute sa largeur.
+const HEAD_ANCH = [
+  ".pname",
+  ".grp.life > b",
+  "[data-ctile]",
+  "[data-cmdd]",
+  ".pz",
+  "[data-pctr]",
+  ".dv",
+  "[data-more]:not(.hurry):not(.arrange):not(.arrmode)",
+  ".tag:not(.ctr)",
+];
+function headKey(e) {
+  const i = HEAD_ANCH.findIndex((s) => e.matches(s));
+  // étiquette : son genre seulement (« ennemi » chez l'un est « moi » chez l'autre)
+  return (
+    i +
+    ":" +
+    (e.getAttribute("data-ctile") ||
+      e.getAttribute("data-pctr") ||
+      e.getAttribute("data-c") ||
+      (i === 8 ? e.classList[1] || "" : ""))
+  );
+}
+function headAnchors(head) {
+  return Array.from(head.querySelectorAll(HEAD_ANCH.join(",")));
+}
+function headTarget(x, y, head) {
+  let best = null,
+    bd = Infinity;
+  headAnchors(head).forEach((e) => {
+    const r = e.getBoundingClientRect(),
+      dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0,
+      dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0,
+      d = dx * dx + dy * dy;
+    if (d < bd) {
+      bd = d;
+      best = e;
+    }
+  });
+  const v = head.getAttribute("data-head");
+  if (!best) return { a: "data-head", v: v, fx: 0, fy: 0.5 };
+  const r = best.getBoundingClientRect();
+  return {
+    a: "data-head",
+    v: v,
+    k: headKey(best),
     fx: frac(x - r.left, r.width),
     fy: frac(y - r.top, r.height),
   };
@@ -73,7 +127,10 @@ function curOk(z) {
     isNum(z.fx) &&
     (z.a === "hand"
       ? isNum(z.i) && isNum(z.n)
-      : CUR_ATTR.indexOf(z.a) >= 0 && typeof z.v === "string" && isNum(z.fy))
+      : CUR_ATTR.indexOf(z.a) >= 0 &&
+        typeof z.v === "string" &&
+        isNum(z.fy) &&
+        (z.k === undefined || typeof z.k === "string"))
   );
 }
 // renvoie la version vérifiée, que l'hôte retransmet
@@ -112,6 +169,16 @@ function curPoint(pid, z) {
       z.a,
       z.v,
     );
+  if (el && z.a === "data-head" && typeof z.k === "string") {
+    // élément de l'en-tête ; absent chez moi : à droite des PV
+    const anchors = headAnchors(el),
+      k = anchors.find((e) => headKey(e) === z.k);
+    if (k) el = k;
+    else {
+      el = anchors.find((e) => e.matches(".grp.life > b")) || el;
+      fx = 1;
+    }
+  }
   if (!el) return null;
   const r = el.getBoundingClientRect();
   return {
