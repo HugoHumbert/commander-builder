@@ -444,7 +444,7 @@ const dlgApply = (ref) => {
 let imgSide = 0,
   imgRefs = ["", ""];
 function isDfc(it) {
-  if (it.back !== undefined) return false;
+  if (it.back !== undefined || it.tok) return false;
   const c = cardOf(it.name);
   return !!(c && c.card_faces && !c.image_uris) || !!it.proxyImg2;
 }
@@ -525,6 +525,21 @@ async function paintBackBtn() {
   }
 }
 $("#backBtn").onclick = openBackDlg;
+// image d'un jeton perso : même fenêtre, cible { tok }
+function openTokImg(tk) {
+  imgTarget = { tok: tk };
+  imgSide = 0;
+  imgRefs = [tk.img || "", ""];
+  $("#imgTitle").textContent = t("tokImgTitle");
+  $("#imgCard").innerHTML =
+    `<span class="icard">${esc(tk.name || t("tokName"))}</span>`;
+  imgRef = imgRefs[0];
+  imgInp.value = isLibRef(imgRef) ? "" : imgRef;
+  paintSides();
+  paintImgPrev();
+  imgDlg.showModal();
+  setTimeout(() => imgPrevBox.focus(), 30);
+}
 function openImgDlg(it, side) {
   imgTarget = it;
   $("#imgTitle").textContent = t("imgTitle");
@@ -547,6 +562,14 @@ function commitImg(v) {
   imgDlg.close();
   imgRefs[imgSide] = v;
   const it = imgTarget;
+  if (it.tok) {
+    if (v === (it.tok.img || "")) return;
+    pushUndo();
+    it.tok.img = v;
+    saveAll();
+    renderTokens();
+    return;
+  }
   if (it.back !== undefined) {
     const d = active();
     if (v === (d.back || "")) return;

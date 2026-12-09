@@ -168,6 +168,17 @@ const T = {
     ttBack:
       "Dos des cartes du deck : affiché sur la pioche et les cartes face cachée de la table de jeu",
     backTitle: "Dos des cartes",
+    tokTitle: "Jetons perso",
+    tokDesc:
+      "Jetons propres à ce deck (ex. un jeton reskiné) : ils seront proposés en jeu dans « Créer un jeton ». Image comme pour un proxy : lien, fichier ou glisser-déposer.",
+    tokAdd: "＋ Ajouter un jeton",
+    tokEmpty: "Aucun jeton perso pour ce deck.",
+    tokName: "Nom (ex. Loup-esprit)",
+    tokType: "Type (ex. Créature — Loup)",
+    tokPt: "F/E",
+    tokImg: "Image du jeton",
+    tokImgTitle: "Image du jeton",
+    ttTok: (n) => "Jetons perso du deck" + (n ? " (" + n + ")" : ""),
     ttPlay: "Jouer ce deck sur la table de jeu multijoueur",
     ttHome: "Retour à l'accueil",
     ttLibWarn: (n) =>
@@ -348,6 +359,17 @@ const T = {
     ttBack:
       "Card back of this deck: shown on the library and face-down cards at the game table",
     backTitle: "Card back",
+    tokTitle: "Custom tokens",
+    tokDesc:
+      "Tokens of this deck (e.g. a reskinned token): offered in game in « Create a token ». Image like a proxy: link, file or drag and drop.",
+    tokAdd: "＋ Add a token",
+    tokEmpty: "No custom token for this deck.",
+    tokName: "Name (e.g. Spirit Wolf)",
+    tokType: "Type (e.g. Creature — Wolf)",
+    tokPt: "P/T",
+    tokImg: "Token image",
+    tokImgTitle: "Token image",
+    ttTok: (n) => "Deck custom tokens" + (n ? " (" + n + ")" : ""),
     ttPlay: "Play this deck on the multiplayer game table",
     ttHome: "Back to home page",
     ttLibWarn: (n) => `Proxy folders — ${n} to re-authorize to show the images`,

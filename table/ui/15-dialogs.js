@@ -548,12 +548,44 @@ function openToken() {
       );
     }
   };
-  // jetons et emblèmes que créent les cartes de mon deck
-  const mine = h("div", { class: "grid", id: "tkdeck" });
+  // jetons perso du deck (éditeur) : nom, type, F/E, image de proxy (URL ou clé p:)
+  const customCell = (t) => {
+    const k = {
+        name: t.name,
+        tl: t.tl || "",
+        pt: t.pt || "",
+        img: t.img || "",
+      },
+      card = h(
+        "div",
+        { class: "card ctok", style: "position:relative;cursor:pointer" },
+        // sans image : la carte texte, comme sur la table
+        k.img ? null : txtEl(k),
+      ),
+      e = h(
+        "div",
+        {
+          class: "cell",
+          title: k.tl,
+          "data-ctok": k.name,
+          onclick: () => make(k),
+        },
+        card,
+        h("small", {}, k.name + (k.pt ? " " + k.pt : "")),
+      );
+    if (k.img) paintImg(card, k.img);
+    return e;
+  };
+  // jetons et emblèmes que créent les cartes de mon deck, après les jetons perso
+  const mine = h("div", { class: "grid", id: "tkdeck" }),
+    custom = myCustomTokens.map(customCell),
+    hasMine = myTokens.length || custom.length;
+  mine.append(...custom);
   if (myTokens.length) {
-    mine.append("Chargement…");
+    const wait = h("span", {}, "Chargement…");
+    mine.append(wait);
     fetchTokens(myTokens.map((t) => t.id)).then((ds) => {
-      mine.replaceChildren();
+      wait.remove();
       ds.forEach((d) => {
         const e = cellOf(d);
         if (e) mine.append(e);
@@ -585,11 +617,11 @@ function openToken() {
         "groupés",
       ),
     ),
-    myTokens.length
+    hasMine
       ? h("h3", { class: "tkh" }, "Jetons et emblèmes de ton deck")
       : null,
-    myTokens.length ? mine : null,
-    myTokens.length ? h("h3", { class: "tkh" }, "Tous les jetons") : null,
+    hasMine ? mine : null,
+    hasMine ? h("h3", { class: "tkh" }, "Tous les jetons") : null,
     h(
       "div",
       { class: "rowf" },

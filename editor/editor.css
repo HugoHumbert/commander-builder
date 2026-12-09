@@ -1311,3 +1311,81 @@ dialog .df .dleft {
     color: var(--muted);
   }
 }
+
+/* jetons perso du deck */
+.tlist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.trow {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1.2fr) minmax(0, 1.4fr) 64px 30px;
+  gap: 6px;
+  align-items: center;
+}
+.trow input {
+  min-width: 0;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+.trow .timg {
+  width: 34px;
+  height: 46px;
+  font-size: 14px;
+}
+.trow .trm {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  color: var(--muted);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.trow .trm:hover {
+  color: var(--red);
+  border-color: var(--line2);
+}
+.tempty {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 6px 0;
+}
+#tokBtn.on {
+  border-color: var(--green);
+}
+/* téléphone : image à gauche, les trois champs l'un sous l'autre */
+@media (max-width: 480px) {
+  .trow {
+    grid-template-columns: 34px minmax(0, 1fr) 30px;
+    grid-template-areas:
+      "img name rm"
+      "img type ."
+      "img pt .";
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .trow .timg {
+    grid-area: img;
+    align-self: start;
+  }
+  .trow .tn {
+    grid-area: name;
+  }
+  .trow .tt {
+    grid-area: type;
+  }
+  .trow .tp {
+    grid-area: pt;
+    width: 80px;
+  }
+  .trow .trm {
+    grid-area: rm;
+  }
+}

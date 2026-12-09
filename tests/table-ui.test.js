@@ -1342,6 +1342,97 @@ describe("jetons", () => {
     );
   });
 
+  test("les jetons perso du deck (éditeur) sont proposés en premier et se créent avec leur image", async () => {
+    const ed = editorDeck([
+      { name: JUDITH, cmd: true },
+      { name: "Young Pyromancer" },
+      { name: "Mountain", qty: 20 },
+    ]);
+    ed.decks[0].tokens = [
+      {
+        name: "Loup-esprit",
+        tl: "Créature — Loup",
+        pt: "2/2",
+        img: "https://img.test/wolf.jpg",
+      },
+      { name: "Sans image", tl: "Créature — Golem", pt: "3/3", img: "" },
+      { name: "  ", tl: "", pt: "", img: "" }, // sans nom : ignoré
+    ];
+    const t = await open({ editor: ed });
+    await t.host();
+    await t.pickEditorDeck("Rakdos");
+    await t.play();
+    assert.deepEqual(
+      t.run("myCustomTokens").map((x) => x.name),
+      ["Loup-esprit", "Sans image"],
+    );
+    t.$("#btoken").click();
+    // jetons perso d'abord, puis l'Élémental de Young Pyromancer (Scryfall)
+    await waitFor(() => t.$$("#tkdeck .cell").length === 3, {
+      msg: "jetons du deck",
+    });
+    const cells = t.$$("#tkdeck .cell");
+    assert.equal(cells[0].dataset.ctok, "Loup-esprit");
+    assert.match(cells[0].querySelector(".card").style.backgroundImage, /wolf/);
+    assert.match(cells[1].querySelector(".txt").textContent, /Sans image/);
+    t.$("#modal .tkopts input[type=number]").value = "2";
+    cells[0].click();
+    await new Promise((r) => setTimeout(r, 15));
+    await t.painted();
+    const wolves = cardsNamed(t, "Loup-esprit");
+    assert.equal(wolves.length, 2);
+    assert.ok(wolves.every((c) => c.token && c.zone === "battlefield"));
+    assert.equal(wolves[0].pt, "2/2");
+    assert.equal(wolves[0].img, "https://img.test/wolf.jpg");
+    assert.ok(t.run(`Core.isCreature(S.cards["${wolves[0].id}"])`));
+    assert.match(
+      t.run("S.log.map((l) => l.m).join(' ')"),
+      /crée un jeton Loup-esprit 2\/2/,
+    );
+  });
+
+  test("jeton perso avec une image du dossier des proxys : clé partagée, l'adversaire voit l'image", async () => {
+    const hub = makeHub();
+    const ed = {
+      ...DECK,
+      decks: [
+        {
+          ...DECK.decks[0],
+          tokens: [
+            {
+              name: "Papillon",
+              tl: "Créature — Insecte",
+              pt: "1/1",
+              img: LIB_REF,
+            },
+          ],
+        },
+      ],
+    };
+    const { t: host, code } = await seated({ hub, editor: ed });
+    assert.match(host.run("myCustomTokens[0].img"), /^p:/);
+    assert.equal(
+      host.run("store('cmdtable-decks')").Rakdos.tokens[0].img,
+      LIB_REF,
+    );
+    const guest = await guestOf(hub, code);
+    host.$("#btoken").click();
+    await waitFor(() => host.$('#tkdeck .cell[data-ctok="Papillon"]'));
+    assert.match(
+      host.$('#tkdeck .cell[data-ctok="Papillon"] .card').style.backgroundImage,
+      /data:/,
+    );
+    host.$('#tkdeck .cell[data-ctok="Papillon"]').click();
+    const tok = await waitFor(() => cardsNamed(guest, "Papillon")[0]);
+    await waitFor(
+      () => {
+        const e = guest.$(`.bf .card[data-cid="${tok.id}"]`);
+        return e && /data:/.test(e.style.backgroundImage);
+      },
+      { msg: "image du jeton chez l'invité" },
+    );
+  });
+
   test("la recherche couvre emblèmes, jetons double face et cartes d'aide (Monarque…)", async () => {
     const { t } = await seated();
     t.$("#btoken").click();

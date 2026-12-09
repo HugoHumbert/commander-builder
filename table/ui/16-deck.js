@@ -17,6 +17,17 @@ function entriesOf(d) {
       custom2: c.proxyImg2 || c.custom2 || "",
     }));
 }
+// Jetons perso d'un deck de l'éditeur (d.tokens) : image comme un proxy (custom)
+function tokensOf(d) {
+  return (Array.isArray(d && d.tokens) ? d.tokens : [])
+    .filter((t) => t && typeof t.name === "string" && t.name.trim())
+    .map((t) => ({
+      name: t.name.trim().slice(0, 80),
+      tl: String(t.tl || "").slice(0, 120),
+      pt: String(t.pt || "").slice(0, 12),
+      custom: String(t.img || t.custom || ""),
+    }));
+}
 function parseDeck(text) {
   text = String(text || "").trim();
   const out = [];
@@ -27,6 +38,7 @@ function parseDeck(text) {
         name: j.name || "",
         entries: entriesOf(j),
         back: typeof j.back === "string" ? j.back : "",
+        tokens: tokensOf(j),
       };
     } catch (e) {}
   }
@@ -495,7 +507,9 @@ async function fetchCards(entries, onProgress) {
   });
 }
 let wantDeck = null,
-  myTokens = store("cmdtable-tokens") || [];
+  myTokens = store("cmdtable-tokens") || [],
+  // jetons perso du deck (éditeur) : { name, tl, pt, img }, img = URL ou clé p:
+  myCustomTokens = store("cmdtable-ctokens") || [];
 function openDeck(preId) {
   const saved = store("cmdtable-decks") || {},
     eds = editorDecks();
@@ -529,7 +543,7 @@ function openDeck(preId) {
             const p = parseDeck(ta.value);
             if (!p.entries.length)
               return toast("Aucune carte reconnue dans la liste.");
-            load(p.name || dn.value, p.entries, p.back);
+            load(p.name || dn.value, p.entries, p.back, p.tokens);
           },
         },
         "Analyser la liste",
@@ -547,7 +561,12 @@ function openDeck(preId) {
       const p = parseDeck(await f.text());
       if (!p.entries.length)
         return toast("Aucune carte reconnue dans ce fichier.");
-      load(p.name || f.name.replace(/\.[^.]+$/, ""), p.entries, p.back);
+      load(
+        p.name || f.name.replace(/\.[^.]+$/, ""),
+        p.entries,
+        p.back,
+        p.tokens,
+      );
     },
   });
   const thumb = (th, en) => {
@@ -746,11 +765,12 @@ function openDeck(preId) {
       en.res2 = await resolveCustom(en.custom2);
     }
     prep.back.res = await resolveCustom(prep.back.custom);
+    for (const tk of prep.toks) tk.res = await resolveCustom(tk.custom);
     drawList();
     summary();
     goBtn.disabled = false;
   };
-  const load = async (name, entries, back) => {
+  const load = async (name, entries, back, toks) => {
     prep = null;
     goBtn.disabled = true;
     list.replaceChildren();
@@ -767,7 +787,11 @@ function openDeck(preId) {
       });
     }
     await plib.load();
-    prep = { entries: entries, back: { custom: back || "" } };
+    prep = {
+      entries: entries,
+      back: { custom: back || "" },
+      toks: (toks || []).map((t) => Object.assign({}, t)),
+    };
     await refresh();
   };
   const go = async () => {
@@ -779,7 +803,8 @@ function openDeck(preId) {
       todo =
         prep.entries.filter((en) => local(en.res)).length +
         prep.entries.filter((en) => local(en.res2)).length +
-        (local(prep.back.res) ? 1 : 0),
+        (local(prep.back.res) ? 1 : 0) +
+        prep.toks.filter((tk) => local(tk.res)).length,
       keys = [];
     let i = 0;
     // image finale d'un proxy : URL web, ou clé p:… d'une image locale réduite
@@ -805,6 +830,7 @@ function openDeck(preId) {
       en.final2 = await finalOf(en.res2);
     }
     const back = await finalOf(prep.back.res);
+    for (const tk of prep.toks) tk.final = await finalOf(tk.res);
     const cards = [];
     prep.entries.forEach((en) => {
       for (let k = 0; k < en.qty; k++)
@@ -854,6 +880,14 @@ function openDeck(preId) {
       back: /^data:/.test(prep.back.custom)
         ? (prep.back.res && prep.back.res.key) || ""
         : prep.back.custom,
+      tokens: prep.toks.map((tk) => ({
+        name: tk.name,
+        tl: tk.tl,
+        pt: tk.pt,
+        img: /^data:/.test(tk.custom)
+          ? (tk.res && tk.res.key) || ""
+          : tk.custom,
+      })),
     };
     store("cmdtable-decks", saved);
     const seen = {};
@@ -866,6 +900,13 @@ function openDeck(preId) {
       }),
     );
     store("cmdtable-tokens", myTokens);
+    myCustomTokens = prep.toks.map((tk) => ({
+      name: tk.name,
+      tl: tk.tl,
+      pt: tk.pt,
+      img: tk.final || "",
+    }));
+    store("cmdtable-ctokens", myCustomTokens);
     const used = S.order
         .filter((id) => id !== myId)
         .map((id) => S.players[id].color),
@@ -917,6 +958,7 @@ function openDeck(preId) {
             Object.assign(e, { custom: (d.custom || {})[e.name] || "" }),
           ),
       d.back,
+      tokensOf(d),
     );
   };
   const row = (d, name, kind, fn) => {
@@ -971,7 +1013,9 @@ function openDeck(preId) {
     const ed = editorDecks(),
       edNames = new Set(ed.map((d) => d.name)),
       rows = ed.map((d) =>
-        row(d, d.name, "ed", () => load(d.name, entriesOf(d), d.back)),
+        row(d, d.name, "ed", () =>
+          load(d.name, entriesOf(d), d.back, tokensOf(d)),
+        ),
       );
     Object.keys(saved)
       .filter((k) => !edNames.has(k))
@@ -1043,6 +1087,6 @@ function openDeck(preId) {
   if (pre) {
     chosen = "ed:" + pre.name;
     fillPick();
-    load(pre.name, entriesOf(pre), pre.back);
+    load(pre.name, entriesOf(pre), pre.back, tokensOf(pre));
   }
 }

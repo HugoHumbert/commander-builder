@@ -228,6 +228,7 @@ function exportJSON() {
       name: d.name,
       groups: d.groups || [],
       ...(d.back ? { back: d.back } : {}),
+      ...(d.tokens && d.tokens.length ? { tokens: d.tokens } : {}),
       cards: d.cards,
     },
     null,
@@ -272,6 +273,7 @@ async function doImport(txt, here) {
   let name = lang === "fr" ? "Deck importé" : "Imported deck",
     groups = [],
     back = "",
+    tokens = [],
     cards = [];
   if (txt[0] === "[" || txt[0] === "{") {
     try {
@@ -280,6 +282,7 @@ async function doImport(txt, here) {
       if (j.name) name = j.name;
       if (j.groups) groups = j.groups;
       if (typeof j.back === "string") back = j.back;
+      tokens = cleanTokens(j.tokens);
       cards = arr.map((x) => ({
         name: x.name,
         qty: x.qty || 1,
@@ -376,7 +379,7 @@ async function doImport(txt, here) {
   }
   pushUndo();
   if (here) {
-    mergeInto(active(), cards, groups, back, here);
+    mergeInto(active(), cards, groups, back, here, tokens);
     $("#status").style.display = "none";
     return;
   }
@@ -386,6 +389,7 @@ async function doImport(txt, here) {
     groups,
     cards,
     ...(back ? { back } : {}),
+    ...(tokens.length ? { tokens } : {}),
   };
   decks.push(d);
   activeId = d.id;
@@ -399,7 +403,7 @@ async function doImport(txt, here) {
 // - "add" : la plus grande des deux quantités, les nouvelles cartes à la suite ;
 // - "replace" : la liste devient celle de l'import (quantités, commandant, compagnon,
 //   foil), les cartes absentes de l'import sont retirées.
-function mergeInto(d, cards, groups, back, mode) {
+function mergeInto(d, cards, groups, back, mode, tokens) {
   const rep = mode === "replace",
     keep = new Set(),
     has = {};
@@ -443,6 +447,12 @@ function mergeInto(d, cards, groups, back, mode) {
   d.groups = d.groups || [];
   for (const g of groups) if (!d.groups.includes(g)) d.groups.push(g);
   if (back && !d.back) d.back = back;
+  // jetons perso : ceux de l'import qui manquent (même en remplaçant, une liste texte n'en a pas)
+  for (const tk of tokens || []) {
+    d.tokens = d.tokens || [];
+    if (!d.tokens.some((x) => normName(x.name) === normName(tk.name)))
+      d.tokens.push(tk);
+  }
   render();
   saveAll();
   toast(

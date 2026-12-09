@@ -60,6 +60,11 @@ function applyStaticI18n() {
   tip("undoBtn", t("undoTip"));
   tip("playBtn", t("ttPlay"));
   paintBackBtn();
+  paintTokBtn();
+  set("tokTitle", t("tokTitle"));
+  set("tokDesc", t("tokDesc"));
+  set("tokAdd", t("tokAdd"));
+  set("tokClose", t("close"));
   tip("homeLink", t("ttHome"));
   set("groupsBtnLbl", t("ttGroups"));
   set("customHint", t("dragHint"));

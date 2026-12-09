@@ -123,6 +123,7 @@ $("#dupDeck").onclick = () => {
     groups: [...(s.groups || [])],
     cards: s.cards.map((c) => ({ ...c })),
     ...(s.back ? { back: s.back } : {}),
+    ...(s.tokens ? { tokens: s.tokens.map((x) => ({ ...x })) } : {}),
   };
   decks.push(d);
   activeId = d.id;
@@ -223,6 +224,94 @@ function renderGroups() {
     };
     box.appendChild(row);
   });
+}
+
+/* ================= jetons perso ================= */
+// d.tokens = [{ name, tl, pt, img }] : img est une image comme celle d'un proxy (lien,
+// fichier d'un dossier des proxys). La table les propose dans « Créer un jeton ».
+function cleanTokens(arr) {
+  return (Array.isArray(arr) ? arr : [])
+    .filter((x) => x && typeof x.name === "string" && x.name.trim())
+    .map((x) => ({
+      name: x.name.trim().slice(0, 80),
+      tl: String(x.tl || "").slice(0, 120),
+      pt: String(x.pt || "").slice(0, 12),
+      img: String(x.img || ""),
+    }));
+}
+const tokDlg = $("#tokDlg");
+$("#tokBtn").onclick = () => {
+  renderTokens();
+  tokDlg.showModal();
+};
+// fermer : les jetons sans nom ne sont pas gardés
+$("#tokClose").onclick = () => tokDlg.close();
+tokDlg.addEventListener("close", () => {
+  const d = active(),
+    n = (d.tokens || []).length;
+  d.tokens = (d.tokens || []).filter((x) => x.name.trim());
+  if (!d.tokens.length) delete d.tokens;
+  if ((d.tokens || []).length !== n) saveAll();
+  paintTokBtn();
+});
+$("#tokAdd").onclick = () => {
+  pushUndo();
+  const d = active();
+  d.tokens = d.tokens || [];
+  d.tokens.push({ name: "", tl: "", pt: "", img: "" });
+  renderTokens();
+  saveAll();
+  const ins = $("#tlist").querySelectorAll(".tn");
+  if (ins.length) ins[ins.length - 1].focus();
+};
+function renderTokens() {
+  const d = active(),
+    box = $("#tlist");
+  $("#tokDeck").textContent = d.name;
+  box.innerHTML = "";
+  if (!(d.tokens || []).length)
+    box.innerHTML = `<div class="tempty">${esc(t("tokEmpty"))}</div>`;
+  (d.tokens || []).forEach((tk) => {
+    const row = document.createElement("div");
+    row.className = "trow";
+    row.innerHTML = `<button class="pimg timg" title="${esc(t("tokImg"))}">🖼</button><input class="tn" placeholder="${esc(t("tokName"))}" value="${escAttr(tk.name)}"><input class="tt" placeholder="${esc(t("tokType"))}" value="${escAttr(tk.tl)}"><input class="tp" placeholder="${esc(t("tokPt"))}" value="${escAttr(tk.pt)}"><button class="trm" title="✕">✕</button>`;
+    const [img, rm] = row.querySelectorAll("button");
+    paintImgBtn(img, tk.img);
+    img.onclick = () => openTokImg(tk);
+    dropZone(row, (dd) =>
+      linkImage(dd, (ref) => {
+        pushUndo();
+        tk.img = ref;
+        paintImgBtn(img, ref);
+        saveAll();
+      }),
+    );
+    for (const [cls, k] of [
+      ["tn", "name"],
+      ["tt", "tl"],
+      ["tp", "pt"],
+    ]) {
+      const inp = row.querySelector("." + cls);
+      inp.oninput = () => {
+        tk[k] = inp.value;
+        saveAll();
+      };
+    }
+    rm.onclick = () => {
+      pushUndo();
+      d.tokens = d.tokens.filter((x) => x !== tk);
+      renderTokens();
+      saveAll();
+      paintTokBtn();
+    };
+    box.appendChild(row);
+  });
+}
+function paintTokBtn() {
+  const b = $("#tokBtn"),
+    n = (active().tokens || []).filter((x) => x.name.trim()).length;
+  b.classList.toggle("on", n > 0);
+  b.title = t("ttTok")(n);
 }
 
 /* ================= légalité ================= */
