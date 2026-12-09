@@ -47,6 +47,41 @@ describe("import", () => {
     );
   });
 
+  test("import dans le deck courant : ajoute les nouvelles cartes, sans doubler celles déjà là", async () => {
+    await importText(
+      "Commander\n1 Judith, the Scourge Diva\n\nDeck\n10 Mountain",
+    );
+    app.run('active().cards[1].variant = "Montagne perso"');
+    const id = activeDeck().id;
+    app.$("#importBtn").click();
+    assert.equal(
+      app.$("#doImportHereBtn").textContent,
+      "Importer → deck courant",
+    );
+    app.$("#importText").value =
+      "1 Sol Ring\n12 Mountain\n1 Judith, the Scourge Diva";
+    app.$("#doImportHereBtn").click();
+    await app.waitFor(() => app.$("#count").textContent === "14 / 100");
+    assert.equal(app.run("decks.length"), 2, "pas de nouveau deck");
+    const d = activeDeck();
+    assert.equal(d.id, id);
+    assert.deepEqual(
+      d.cards.map((c) => [c.name, c.qty, c.cmd, c.variant]),
+      [
+        ["Judith, the Scourge Diva", 1, true, ""],
+        ["Mountain", 12, false, "Montagne perso"],
+        ["Sol Ring", 1, false, ""],
+      ],
+    );
+    // annulable d'un coup
+    await app.run("doUndo()");
+    assert.deepEqual(
+      activeDeck().cards.map((c) => c.qty),
+      [1, 10],
+    );
+    assert.equal(app.run("decks.length"), 2);
+  });
+
   test("format MTGA : 1 Nom (SET) 123", async () => {
     await importText("1 Lightning Bolt (M10) 146");
     assert.equal(activeDeck().cards[0].name, "Lightning Bolt");

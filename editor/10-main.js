@@ -74,6 +74,7 @@ function applyStaticI18n() {
   set("importDesc", t("importDesc"));
   set("fileBtn", t("uploadFile"));
   set("doImportBtn", t("doImport"));
+  set("doImportHereBtn", t("doImportHere"));
   set("importClose", t("close"));
   set("exportTitle", t("exportTitle"));
   set("fmtTxt", t("fmtTxt"));

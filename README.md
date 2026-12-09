@@ -47,7 +47,7 @@ Passe le groupement sur **Custom** → une barre apparaît avec **☷ Gérer les
 
 ## 📥 Import / 📤 Export
 
-**Import** (bouton ↑) — crée un **nouveau deck** à partir d'un texte collé ou d'un fichier téléversé. Formats reconnus :
+**Import** (bouton ↑) — à partir d'un texte collé ou d'un fichier téléversé, **« Importer → nouveau deck »** crée un deck, **« Importer → deck courant »** ajoute les cartes au deck ouvert (une carte déjà présente garde sa ligne, sa variante et son proxy, avec la plus grande des deux quantités ; s'annule avec Ctrl+Z). Formats reconnus :
 
 - **Texte** : `1 Nom de carte` par ligne (sections `Commander` / `Deck` optionnelles).
 - **Format Archidekt** : `1x Nom (SET) 123 [Catégorie]` — les catégories, marqueurs `^Have^` et `*Foil*` sont gérés, et la catégorie `[Commander]` désigne le commandant.

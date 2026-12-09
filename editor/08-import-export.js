@@ -26,6 +26,11 @@ $("#doImportBtn").onclick = async () => {
   importDlg.close();
   await doImport(v);
 };
+$("#doImportHereBtn").onclick = async () => {
+  const v = $("#importText").value;
+  importDlg.close();
+  await doImport(v, true);
+};
 const exportDlg = $("#exportDlg");
 let exFmt = "txt";
 const exportAs = (f) =>
@@ -242,7 +247,8 @@ function download(fn, txt) {
   a.download = fn;
   a.click();
 }
-async function doImport(txt) {
+// here : ajoute au deck courant au lieu d'en créer un
+async function doImport(txt, here) {
   txt = txt.trim();
   if (!txt) {
     toast(t("tNothing"));
@@ -354,6 +360,11 @@ async function doImport(txt) {
     } else c.name = cardOf(c.name).name;
   }
   pushUndo();
+  if (here) {
+    mergeInto(active(), cards, groups, back);
+    $("#status").style.display = "none";
+    return;
+  }
   const d = {
     id: "d" + uidGen() + Date.now(),
     name,
@@ -367,4 +378,32 @@ async function doImport(txt) {
   render();
   saveAll();
   toast(t("tImported")(name));
+}
+// Une carte déjà dans le deck garde sa ligne (variante, proxy, statut…) : elle prend
+// la plus grande des deux quantités et ce qui lui manque ; les autres sont ajoutées.
+function mergeInto(d, cards, groups, back) {
+  let added = 0;
+  for (const c of cards) {
+    const old = d.cards.find((o) => normName(o.name) === normName(c.name));
+    // un seul compagnon par deck : celui du deck reste
+    if (c.comp && d.cards.some((o) => o.comp && o !== old)) c.comp = false;
+    if (!old) {
+      d.cards.push(c);
+      added += c.qty;
+      continue;
+    }
+    if (c.qty > old.qty) added += c.qty - old.qty;
+    old.qty = Math.max(old.qty, c.qty);
+    for (const k of ["variant", "group", "proxyImg", "proxyImg2"])
+      if (!old[k] && c[k]) old[k] = c[k];
+    if (c.foil) old.foil = true;
+    if (c.cmd && !old.comp) old.cmd = true;
+    else if (c.comp && !old.cmd) old.comp = true;
+  }
+  d.groups = d.groups || [];
+  for (const g of groups) if (!d.groups.includes(g)) d.groups.push(g);
+  if (back && !d.back) d.back = back;
+  render();
+  saveAll();
+  toast(t("tImportedHere")(added, d.name));
 }

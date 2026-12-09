@@ -78,9 +78,12 @@ const T = {
     costX: "Coût X",
     importTitle: "Importer un deck",
     importDesc:
-      "Colle une liste (texte « 1 Nom » par ligne, sections optionnelles) ou un export JSON, ou téléverse un fichier .txt/.json. Un nouveau deck sera créé.",
+      "Colle une liste (texte « 1 Nom » par ligne, sections optionnelles) ou un export JSON, ou téléverse un fichier .txt/.json. Crée un nouveau deck, ou ajoute les cartes au deck courant (une carte déjà présente garde sa ligne, à la plus grande des deux quantités).",
     uploadFile: "Téléverser un fichier…",
     doImport: "Importer → nouveau deck",
+    doImportHere: "Importer → deck courant",
+    tImportedHere: (n, d) =>
+      `${n} carte${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""} à ${d}`,
     close: "Fermer",
     exportTitle: "Exporter",
     fmtTxt: "Texte",
@@ -248,9 +251,11 @@ const T = {
     costX: "Cost X",
     importTitle: "Import a deck",
     importDesc:
-      "Paste a list (text “1 Name” per line, optional sections) or a JSON export, or upload a .txt/.json file. A new deck will be created.",
+      "Paste a list (text “1 Name” per line, optional sections) or a JSON export, or upload a .txt/.json file. Create a new deck, or add the cards to the current deck (a card already there keeps its line, at the larger of the two quantities).",
     uploadFile: "Upload a file…",
     doImport: "Import → new deck",
+    doImportHere: "Import → current deck",
+    tImportedHere: (n, d) => `${n} card${n > 1 ? "s" : ""} added to ${d}`,
     close: "Close",
     exportTitle: "Export",
     fmtTxt: "Text",
