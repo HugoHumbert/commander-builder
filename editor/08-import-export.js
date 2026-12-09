@@ -29,7 +29,12 @@ $("#doImportBtn").onclick = async () => {
 $("#doImportHereBtn").onclick = async () => {
   const v = $("#importText").value;
   importDlg.close();
-  await doImport(v, true);
+  await doImport(v, "add");
+};
+$("#doImportReplaceBtn").onclick = async () => {
+  const v = $("#importText").value;
+  importDlg.close();
+  await doImport(v, "replace");
 };
 const exportDlg = $("#exportDlg");
 let exFmt = "txt";
@@ -247,7 +252,7 @@ function download(fn, txt) {
   a.download = fn;
   a.click();
 }
-// here : ajoute au deck courant au lieu d'en créer un
+// here : "add" ou "replace" pour importer dans le deck courant (mergeInto)
 async function doImport(txt, here) {
   txt = txt.trim();
   if (!txt) {
@@ -361,7 +366,7 @@ async function doImport(txt, here) {
   }
   pushUndo();
   if (here) {
-    mergeInto(active(), cards, groups, back);
+    mergeInto(active(), cards, groups, back, here);
     $("#status").style.display = "none";
     return;
   }
@@ -379,31 +384,63 @@ async function doImport(txt, here) {
   saveAll();
   toast(t("tImported")(name));
 }
-// Une carte déjà dans le deck garde sa ligne (variante, proxy, statut…) : elle prend
-// la plus grande des deux quantités et ce qui lui manque ; les autres sont ajoutées.
-function mergeInto(d, cards, groups, back) {
+// Import dans le deck courant. Une carte déjà dans le deck garde sa ligne (variante,
+// proxy, statut, groupe) et prend ce qui lui manque.
+// - "add" : la plus grande des deux quantités, les nouvelles cartes à la suite ;
+// - "replace" : la liste devient celle de l'import (quantités, commandant, compagnon,
+//   foil), les cartes absentes de l'import sont retirées.
+function mergeInto(d, cards, groups, back, mode) {
+  const rep = mode === "replace",
+    keep = new Set(),
+    has = {};
+  ["cmd", "comp", "foil"].forEach((k) => (has[k] = cards.some((c) => c[k])));
   let added = 0;
   for (const c of cards) {
-    const old = d.cards.find((o) => normName(o.name) === normName(c.name));
-    // un seul compagnon par deck : celui du deck reste
-    if (c.comp && d.cards.some((o) => o.comp && o !== old)) c.comp = false;
+    const old = d.cards.find(
+      (o) => !keep.has(o) && normName(o.name) === normName(c.name),
+    );
+    // un seul compagnon par deck : en ajout, celui du deck reste
+    if (!rep && c.comp && d.cards.some((o) => o.comp && o !== old))
+      c.comp = false;
     if (!old) {
       d.cards.push(c);
+      keep.add(c);
       added += c.qty;
+      continue;
+    }
+    keep.add(old);
+    for (const k of ["variant", "group", "proxyImg", "proxyImg2"])
+      if (!old[k] && c[k]) old[k] = c[k];
+    if (rep) {
+      added += Math.max(0, c.qty - old.qty);
+      old.qty = c.qty;
+      // une liste sans commandant (ou sans foil) ne les efface pas
+      if (has.cmd || has.comp) {
+        old.cmd = c.cmd;
+        old.comp = c.comp;
+      }
+      if (has.foil) old.foil = c.foil;
       continue;
     }
     if (c.qty > old.qty) added += c.qty - old.qty;
     old.qty = Math.max(old.qty, c.qty);
-    for (const k of ["variant", "group", "proxyImg", "proxyImg2"])
-      if (!old[k] && c[k]) old[k] = c[k];
     if (c.foil) old.foil = true;
     if (c.cmd && !old.comp) old.cmd = true;
     else if (c.comp && !old.cmd) old.comp = true;
   }
+  const gone = rep ? d.cards.filter((o) => !keep.has(o)) : [];
+  if (rep) d.cards = d.cards.filter((o) => keep.has(o));
   d.groups = d.groups || [];
   for (const g of groups) if (!d.groups.includes(g)) d.groups.push(g);
   if (back && !d.back) d.back = back;
   render();
   saveAll();
-  toast(t("tImportedHere")(added, d.name));
+  toast(
+    rep
+      ? t("tReplaced")(
+          d.name,
+          gone.map((o) => o.name),
+        )
+      : t("tImportedHere")(added, d.name),
+  );
 }

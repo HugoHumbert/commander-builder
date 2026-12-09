@@ -47,7 +47,7 @@ Passe le groupement sur **Custom** → une barre apparaît avec **☷ Gérer les
 
 ## 📥 Import / 📤 Export
 
-**Import** (bouton ↑) — à partir d'un texte collé ou d'un fichier téléversé, **« Importer → nouveau deck »** crée un deck, **« Importer → deck courant »** ajoute les cartes au deck ouvert (une carte déjà présente garde sa ligne, sa variante et son proxy, avec la plus grande des deux quantités ; s'annule avec Ctrl+Z). Formats reconnus :
+**Import** (bouton ↑) — à partir d'un texte collé ou d'un fichier téléversé, **« Créer un nouveau deck »** crée un deck, **« Ajouter au deck courant »** ajoute les cartes au deck ouvert (une carte déjà présente n'est pas doublée : elle prend la plus grande des deux quantités), **« Remplacer le deck courant »** remplace sa liste par celle de l'import (pratique pour reprendre un deck retravaillé sur Archidekt : les cartes absentes de la liste sont retirées et nommées). Dans les deux cas, une carte déjà présente garde sa variante, son proxy et son statut, et Ctrl+Z annule l'import. Une liste sans section Commander (ou sans marque foil) ne retire pas le commandant (ni le foil) du deck. Formats reconnus :
 
 - **Texte** : `1 Nom de carte` par ligne (sections `Commander` / `Deck` optionnelles).
 - **Format Archidekt** : `1x Nom (SET) 123 [Catégorie]` — les catégories, marqueurs `^Have^` et `*Foil*` sont gérés, et la catégorie `[Commander]` désigne le commandant.

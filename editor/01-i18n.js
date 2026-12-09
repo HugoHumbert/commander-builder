@@ -78,10 +78,16 @@ const T = {
     costX: "Coût X",
     importTitle: "Importer un deck",
     importDesc:
-      "Colle une liste (texte « 1 Nom » par ligne, sections optionnelles) ou un export JSON, ou téléverse un fichier .txt/.json. Crée un nouveau deck, ou ajoute les cartes au deck courant (une carte déjà présente garde sa ligne, à la plus grande des deux quantités).",
+      "Colle une liste (texte « 1 Nom » par ligne, sections optionnelles) ou un export JSON, ou téléverse un fichier .txt/.json. Crée un nouveau deck, ajoute les cartes au deck courant, ou remplace sa liste (les cartes déjà présentes gardent leur variante et leur proxy).",
     uploadFile: "Téléverser un fichier…",
-    doImport: "Importer → nouveau deck",
-    doImportHere: "Importer → deck courant",
+    doImport: "Créer un nouveau deck",
+    doImportHere: "Ajouter au deck courant",
+    doImportReplace: "Remplacer le deck courant",
+    tReplaced: (d, gone) =>
+      `${d} remplacé` +
+      (gone.length
+        ? ` · retiré${gone.length > 1 ? "s" : ""} : ${gone.join(", ")}`
+        : ""),
     tImportedHere: (n, d) =>
       `${n} carte${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""} à ${d}`,
     close: "Fermer",
@@ -251,10 +257,13 @@ const T = {
     costX: "Cost X",
     importTitle: "Import a deck",
     importDesc:
-      "Paste a list (text “1 Name” per line, optional sections) or a JSON export, or upload a .txt/.json file. Create a new deck, or add the cards to the current deck (a card already there keeps its line, at the larger of the two quantities).",
+      "Paste a list (text “1 Name” per line, optional sections) or a JSON export, or upload a .txt/.json file. Create a new deck, add the cards to the current deck, or replace its list (cards already there keep their variant and proxy).",
     uploadFile: "Upload a file…",
-    doImport: "Import → new deck",
-    doImportHere: "Import → current deck",
+    doImport: "Create a new deck",
+    doImportHere: "Add to current deck",
+    doImportReplace: "Replace current deck",
+    tReplaced: (d, gone) =>
+      `${d} replaced` + (gone.length ? ` · removed: ${gone.join(", ")}` : ""),
     tImportedHere: (n, d) => `${n} card${n > 1 ? "s" : ""} added to ${d}`,
     close: "Close",
     exportTitle: "Export",
