@@ -44,24 +44,35 @@
             <circle cx="15.2" cy="12.3" r="2.3" fill="var(--red)" /></svg
         ></a>
         <div class="deckpick">
-          <select id="deckSel"></select>
-          <button class="icob" id="newDeck">＋</button>
-          <button class="icob" id="renDeck">✎</button>
-          <button class="icob" id="dupDeck">⧉</button>
-          <button class="icob" id="delDeck">🗑</button>
-          <button class="icob" id="importBtn">↑</button>
-          <button class="icob" id="exportBtn">↓</button>
-          <button class="icob" id="quickSaveBtn">💾</button>
-          <button class="icob" id="libBtn">📁</button>
-          <button class="icob" id="backBtn"><i class="bk"></i></button>
-          <button class="icob" id="undoBtn">↶</button>
-          <button class="icob" id="playBtn">▶</button>
+          <span class="ibg">
+            <select id="deckSel"></select>
+            <button class="icob" id="newDeck">＋</button>
+            <button class="icob" id="renDeck">✎</button>
+            <button class="icob" id="dupDeck">⧉</button>
+            <button class="icob" id="delDeck">🗑</button>
+          </span>
+          <span class="ibg">
+            <button class="icob" id="importBtn">↑</button>
+            <button class="icob" id="exportBtn">↓</button>
+            <button class="icob" id="quickSaveBtn">💾</button>
+          </span>
+          <span class="ibg">
+            <button class="icob" id="libBtn">📁</button>
+            <button class="icob" id="backBtn"><i class="bk"></i></button>
+          </span>
+          <span class="ibg">
+            <button class="icob" id="undoBtn">↶</button>
+            <button class="icob" id="playBtn">▶</button>
+          </span>
         </div>
         <span class="count" id="count">0 / 100</span>
         <span class="legchip" id="legchip"
           ><span class="ld"></span><span id="legtxt"></span
         ></span>
         <div class="pips" id="pips"></div>
+        <span class="trchip" id="trchip" hidden
+          ><span id="trtxt"></span><i class="trtrack"><i id="trbar"></i></i
+        ></span>
         <div class="lang" id="langseg">
           <button data-l="fr">FR</button><button data-l="en">EN</button>
         </div>
@@ -134,13 +145,19 @@
           accept=".txt,.json,.dec,.cod,text/plain,application/json"
           style="display: none"
         />
+        <div class="imode">
+          <div class="seg" id="imMode">
+            <button data-im="new" class="on" id="imNew"></button
+            ><button data-im="add" id="imAdd"></button
+            ><button data-im="replace" id="imReplace"></button>
+          </div>
+          <p class="hint" id="imHint"></p>
+        </div>
       </div>
       <div class="df">
-        <button class="btn" id="fileBtn"></button
-        ><button class="btn" id="doImportHereBtn"></button
-        ><button class="btn" id="doImportReplaceBtn"></button
-        ><button class="btn red" id="doImportBtn"></button
-        ><button class="btn" id="importClose"></button>
+        <button class="btn dleft" id="fileBtn"></button
+        ><button class="btn" id="importClose"></button
+        ><button class="btn red" id="doImportBtn"></button>
       </div>
     </dialog>
 
@@ -158,10 +175,12 @@
         <textarea id="exportText" spellcheck="false" readonly></textarea>
       </div>
       <div class="df">
-        <button class="btn" id="exCopy"></button
-        ><button class="btn" id="exDlTxt"></button
-        ><button class="btn" id="exDlJson"></button
-        ><button class="btn" id="exportClose"></button>
+        <div class="bgrp dleft">
+          <button class="btn" id="exCopy"></button
+          ><button class="btn" id="exDlTxt"></button
+          ><button class="btn" id="exDlJson"></button>
+        </div>
+        <button class="btn" id="exportClose"></button>
       </div>
     </dialog>
 

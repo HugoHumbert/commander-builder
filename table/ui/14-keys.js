@@ -65,10 +65,23 @@ document.addEventListener("keydown", (e) => {
     onBf
       .filter((id) => S.cards[id].img2)
       .forEach((id) => act({ type: "transform", cid: id }));
+  // + / − : loyauté d'un planeswalker, marqueurs +1/+1 et -1/-1 sinon
   else if ((k === "+" || k === "=") && onBf.length)
-    onBf.forEach((id) => act({ type: "counter", cid: id, k: "+1/+1", d: 1 }));
+    onBf.forEach((id) =>
+      act(
+        Core.isPw(S.cards[id])
+          ? { type: "counter", cid: id, k: Core.LOY, d: 1 }
+          : { type: "counter", cid: id, k: "+1/+1", d: 1 },
+      ),
+    );
   else if (k === "-" && onBf.length)
-    onBf.forEach((id) => act({ type: "counter", cid: id, k: "-1/-1", d: 1 }));
+    onBf.forEach((id) =>
+      act(
+        Core.isPw(S.cards[id])
+          ? { type: "counter", cid: id, k: Core.LOY, d: -1 }
+          : { type: "counter", cid: id, k: "-1/-1", d: 1 },
+      ),
+    );
   else if (ids.length && "gehb".indexOf(k) >= 0 && k.length === 1) {
     const zone = { g: "graveyard", e: "exile", h: "hand", b: "library" }[k],
       go = ids.filter(
@@ -130,7 +143,10 @@ function openHelp() {
       "G · E · H · B",
       "Carte survolée vers cimetière · exil · main · dessous de bibliothèque",
     ],
-    ["+ · −", "Marqueur +1/+1 · -1/-1 (ils s'annulent)"],
+    [
+      "+ · −",
+      "Marqueur +1/+1 · -1/-1 (ils s'annulent) ; sur un planeswalker : loyauté +1 · −1",
+    ],
     ["P", "Pointer la carte survolée pour toute la table"],
     ["Z (maintenu)", "Loupe : grossit la partie de la carte sous la souris"],
     ["Ctrl + molette · − 100 % +", "Dézoomer / zoomer le plateau"],

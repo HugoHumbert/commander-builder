@@ -133,6 +133,38 @@ describe("ranger mes cartes", () => {
     assert.deepEqual(overlaps(t).bad, []);
   });
 
+  test("une pile posée à la main reste une pile, redressée en pile régulière", async () => {
+    const { t, ids, put, pos } = await table();
+    const lands = ids("Mountain"),
+      rats = ids("Relentless Rats");
+    // trois terrains posés en vrac les uns sur les autres, un terrain seul, deux créatures
+    await put(lands[0], 40, 70);
+    await put(lands[1], 42, 71);
+    await put(lands[2], 39, 68.5);
+    await put(lands[3], 70, 70);
+    await put(rats[0], 10, 10);
+    await put(rats[1], 30, 12);
+    for (const mode of ["keep", "type"]) {
+      t.run(`arrange(${JSON.stringify(mode)})`);
+      await t.painted();
+      // la dernière posée est dessus (devant) ; les autres dépassent vers le haut, à droite
+      const [a, b, c] = [lands[2], lands[1], lands[0]].map(pos);
+      const d1 = { x: b.x - a.x, y: a.y - b.y },
+        d2 = { x: c.x - b.x, y: b.y - c.y };
+      assert.ok(d1.x > 0 && d1.x < 2 && d1.y > 0 && d1.y < 5, mode);
+      assert.ok(Math.abs(d1.x - d2.x) < 0.02 && Math.abs(d1.y - d2.y) < 0.02);
+      // une seule unité pour la pile : le terrain seul et les créatures ne la chevauchent pas
+      assert.equal(t.run("arrUnits().length"), 4, mode);
+      assert.deepEqual(overlaps(t).bad, [], mode);
+      assert.equal(pos(lands[3]).y, a.y, mode); // même rangée, alignés par le bas
+    }
+    // ranger à nouveau ne bouge plus rien
+    const before = lands.slice(0, 4).map(pos);
+    t.run('arrange("type")');
+    await t.painted();
+    assert.deepEqual(lands.slice(0, 4).map(pos), before);
+  });
+
   test("rangées : une carte engagée (moins haute) un peu décalée reste dans sa rangée", async () => {
     const { t } = await table();
     // mesures relevées dans Chromium : cartes de 10 % de haut, carte engagée de 7 %

@@ -296,6 +296,8 @@ function hurry(pid) {
 function showReveal(a) {
   const cs = (a.cids || []).map((id) => S.cards[id]).filter(Boolean);
   if (!cs.length) return;
+  // son auteur les a déjà dans la fenêtre de cartes (revealTop)
+  if (a.look && a.by === myId) return;
   const r = $("#reveal");
   r.replaceChildren(
     h(

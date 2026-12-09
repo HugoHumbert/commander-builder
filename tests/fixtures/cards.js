@@ -268,6 +268,20 @@ const CARDS = [
       },
     ],
   },
+  {
+    name: "Chandra, Torch of Defiance",
+    mana_cost: "{2}{R}{R}",
+    cmc: 4,
+    type_line: "Legendary Planeswalker — Chandra",
+    oracle_text:
+      "+1: Add {R}{R}.\n−3: Chandra deals 4 damage to target creature.",
+    loyalty: "4",
+    colors: ["R"],
+    color_identity: ["R"],
+    set: "kld",
+    collector_number: "110",
+    image_uris: img("chandra"),
+  },
 ];
 
 // Jetons (servis par /cards/search filtré et /cards/collection par id)

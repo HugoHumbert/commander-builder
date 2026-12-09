@@ -78,11 +78,17 @@ const T = {
     costX: "Coût X",
     importTitle: "Importer un deck",
     importDesc:
-      "Colle une liste (texte « 1 Nom » par ligne, sections optionnelles) ou un export JSON, ou téléverse un fichier .txt/.json. Crée un nouveau deck, ajoute les cartes au deck courant, ou remplace sa liste (les cartes déjà présentes gardent leur variante et leur proxy).",
+      "Colle une liste (texte « 1 Nom » par ligne, sections optionnelles) ou un export JSON, ou téléverse un fichier .txt/.json.",
     uploadFile: "Téléverser un fichier…",
-    doImport: "Créer un nouveau deck",
-    doImportHere: "Ajouter au deck courant",
-    doImportReplace: "Remplacer le deck courant",
+    doImport: "Importer",
+    imNew: "Nouveau deck",
+    imAdd: "Ajouter au deck courant",
+    imReplace: "Remplacer le deck courant",
+    imHintNew: "Crée un deck à part, le deck courant ne change pas.",
+    imHintAdd: (d) =>
+      `Ajoute les cartes à ${d}. Une carte déjà présente n'est pas doublée : elle garde sa variante et son proxy, à la plus grande des deux quantités.`,
+    imHintReplace: (d) =>
+      `La liste de ${d} devient celle-ci : les cartes absentes sont retirées, celles déjà présentes gardent leur variante et leur proxy. Ctrl+Z annule.`,
     tReplaced: (d, gone) =>
       `${d} remplacé` +
       (gone.length
@@ -186,6 +192,8 @@ const T = {
     imgLinked: (n) => `Image liée : ${n}`,
     tCopied: "Copié",
     tAdded: (n) => `Ajouté : ${n}`,
+    trProg: (a, b) => `Traduction ${a} / ${b}`,
+    trTip: "Noms et images des cartes en français, chargés depuis Scryfall",
     tPlus: (n) => `+1 ${n}`,
     tDeckCreated: "Deck créé",
     tDeckDup: "Deck dupliqué",
@@ -257,11 +265,17 @@ const T = {
     costX: "Cost X",
     importTitle: "Import a deck",
     importDesc:
-      "Paste a list (text “1 Name” per line, optional sections) or a JSON export, or upload a .txt/.json file. Create a new deck, add the cards to the current deck, or replace its list (cards already there keep their variant and proxy).",
+      "Paste a list (text “1 Name” per line, optional sections) or a JSON export, or upload a .txt/.json file.",
     uploadFile: "Upload a file…",
-    doImport: "Create a new deck",
-    doImportHere: "Add to current deck",
-    doImportReplace: "Replace current deck",
+    doImport: "Import",
+    imNew: "New deck",
+    imAdd: "Add to current deck",
+    imReplace: "Replace current deck",
+    imHintNew: "Creates a separate deck; the current deck is left as is.",
+    imHintAdd: (d) =>
+      `Adds the cards to ${d}. A card already there is not doubled: it keeps its variant and proxy, at the larger of the two quantities.`,
+    imHintReplace: (d) =>
+      `${d}'s list becomes this one: missing cards are removed, cards already there keep their variant and proxy. Ctrl+Z undoes it.`,
     tReplaced: (d, gone) =>
       `${d} replaced` + (gone.length ? ` · removed: ${gone.join(", ")}` : ""),
     tImportedHere: (n, d) => `${n} card${n > 1 ? "s" : ""} added to ${d}`,
@@ -357,6 +371,8 @@ const T = {
     imgLinked: (n) => `Image linked: ${n}`,
     tCopied: "Copied",
     tAdded: (n) => `Added: ${n}`,
+    trProg: (a, b) => `Translating ${a} / ${b}`,
+    trTip: "French card names and images, loaded from Scryfall",
     tPlus: (n) => `+1 ${n}`,
     tDeckCreated: "Deck created",
     tDeckDup: "Deck duplicated",

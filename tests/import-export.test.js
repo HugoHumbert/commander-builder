@@ -55,13 +55,12 @@ describe("import", () => {
     app.run('active().cards[1].proxyImg = "https://ex.com/m.png"');
     const id = activeDeck().id;
     app.$("#importBtn").click();
-    assert.equal(
-      app.$("#doImportReplaceBtn").textContent,
-      "Remplacer le deck courant",
-    );
+    app.$("#imReplace").click();
+    assert.equal(app.$("#imMode .on").textContent, "Remplacer le deck courant");
+    assert.match(app.$("#imHint").textContent, /cartes absentes sont retirées/);
     app.$("#importText").value =
       "1x Judith, the Scourge Diva (RNA) 185 [Commander]\n1x Sol Ring [Ramp]\n8x Mountain [Land]";
-    app.$("#doImportReplaceBtn").click();
+    app.$("#doImportBtn").click();
     await app.waitFor(() => app.$("#count").textContent === "10 / 100");
     assert.equal(app.run("decks.length"), 2, "pas de nouveau deck");
     const d = activeDeck();
@@ -100,13 +99,12 @@ describe("import", () => {
     );
     app.run('active().cards[1].variant = "Montagne perso"');
     app.$("#importBtn").click();
-    assert.equal(
-      app.$("#doImportHereBtn").textContent,
-      "Ajouter au deck courant",
-    );
+    // nouveau deck par défaut, à chaque ouverture
+    assert.equal(app.$("#imMode .on").textContent, "Nouveau deck");
+    app.$("#imAdd").click();
     app.$("#importText").value =
       "1 Sol Ring\n12 Mountain\n1 Judith, the Scourge Diva";
-    app.$("#doImportHereBtn").click();
+    app.$("#doImportBtn").click();
     await app.waitFor(() => app.$("#count").textContent === "14 / 100");
     assert.equal(app.run("decks.length"), 2, "pas de nouveau deck");
     assert.deepEqual(

@@ -80,7 +80,8 @@ addInp.addEventListener("keydown", (e) => {
     paintAC();
   } else if (e.key === "Enter") {
     e.preventDefault();
-    if (acIdx >= 0 && acItems[acIdx]) addCard(acItems[acIdx].name);
+    if (acIdx >= 0 && acItems[acIdx])
+      addCard(acItems[acIdx].name, acItems[acIdx].alt);
     else pickText(addInp.value.trim());
   } else if (e.key === "Escape") closeAC();
 });
@@ -142,7 +143,11 @@ function paintAC() {
     .join("");
   acBox
     .querySelectorAll(".it")
-    .forEach((el) => (el.onclick = () => addCard(acItems[+el.dataset.i].name)));
+    .forEach(
+      (el) =>
+        (el.onclick = () =>
+          addCard(acItems[+el.dataset.i].name, acItems[+el.dataset.i].alt)),
+    );
   const on = acBox.querySelector(".it.on");
   if (on) on.scrollIntoView({ block: "nearest" });
 }
@@ -161,13 +166,18 @@ async function pickText(q) {
   }
   addCard(c.name);
 }
-async function addCard(name) {
+// alt : nom imprimé en français trouvé par l'autocomplétion (affiché tout de suite)
+async function addCard(name, alt) {
   closeAC();
   addInp.value = "";
   $("#addClr").classList.remove("on");
   if (!cardOf(name)) await searchOne(name);
   pushUndo();
   const real = (cardOf(name) || {}).name || name;
+  const k = normName(real);
+  if (alt) frHint[k] = alt;
+  // la carte ajoutée passe devant le reste du deck pour la traduction
+  if (frData[k] === undefined) frFirst = [k, ...frFirst.filter((x) => x !== k)];
   const d = active();
   const ex = d.cards.find((i) => normName(i.name) === normName(real));
   if (ex) {
@@ -185,7 +195,7 @@ async function addCard(name) {
       foil: false,
       proxyImg: "",
     });
-    toast(t("tAdded")(real));
+    toast(t("tAdded")(displayName({ name: real })));
   }
   render();
   saveAll();

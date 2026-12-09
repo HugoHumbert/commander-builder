@@ -14,8 +14,10 @@ function renderMana(mc) {
 function displayName(it) {
   const c = cardOf(it.name);
   if (lang === "fr") {
-    const fd = frData[normName(it.name)];
+    const k = normName(it.name);
+    const fd = frData[k];
     if (fd && fd.name) return fd.name;
+    if (frHint[k]) return frHint[k];
   }
   return c ? c.name : it.name;
 }
@@ -204,7 +206,7 @@ function rowEl(it) {
   }
   r.innerHTML = `<span class="qty"><button>−</button><span class="n">${it.qty}</span><button>+</button></span>
     <span class="mana">${c ? renderMana(manaOf(c)) : ""}</span>
-    <span class="cname"><button class="crown ${it.cmd ? "on" : ""}" title="${esc(t("markCmd"))}">♛</button>${it.comp || isCompanion(c) ? `<button class="crown comp ${it.comp ? "on" : ""}" title="${esc(t("markComp"))}">◈</button>` : ""}<span class="nm ${off ? "bad" : ""}" data-has="${image ? 1 : 0}">${esc(displayName(it))}${dfc}</span></span>
+    <span class="cname"><button class="crown ${it.cmd ? "on" : ""}" title="${esc(t("markCmd"))}">♛</button>${it.comp || isCompanion(c) ? `<button class="crown comp ${it.comp ? "on" : ""}" title="${esc(t("markComp"))}">◈</button>` : ""}<span class="nm ${off ? "bad" : ""} ${frPending(it.name) ? "tr" : ""}" data-has="${image ? 1 : 0}" data-k="${escAttr(normName(it.name))}">${esc(displayName(it))}${dfc}</span></span>
     <span class="vwrap"><input value="${escAttr(it.variant || "")}" placeholder="${esc(t("variantPh"))}">${groupSel}</span>
     <button class="rm">✕</button>
     <button class="stbox ${it.status || "todo"}" title="${esc(statusTip(it.status || "todo"))}"></button>
@@ -411,6 +413,7 @@ function updateStats() {
   $("#doneN").textContent = doneN;
   $("#totN").textContent = total;
   $("#foilN").textContent = foilN;
+  paintTrProg();
 }
 function legalityIssues() {
   const d = active();

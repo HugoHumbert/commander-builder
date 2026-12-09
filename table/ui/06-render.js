@@ -187,14 +187,26 @@ function cardEl(c, o) {
         "div",
         { class: "ctrs" },
         ks.map((k) =>
-          h(
-            "span",
-            { "data-ctr": k, title: "Clic : +1 · clic droit : −1" },
-            k +
-              " ×" +
-              c.counters[k] +
-              (k === "charge" && c.st ? "/" + c.st : ""),
-          ),
+          // loyauté : un écusson avec le nombre seul, comme sur la carte imprimée
+          k === Core.LOY
+            ? h(
+                "span",
+                {
+                  "data-ctr": k,
+                  class: "loy",
+                  title:
+                    "Loyauté · clic : +1 · clic droit : −1 (touches + / −)",
+                },
+                String(c.counters[k]),
+              )
+            : h(
+                "span",
+                { "data-ctr": k, title: "Clic : +1 · clic droit : −1" },
+                k +
+                  " ×" +
+                  c.counters[k] +
+                  (k === "charge" && c.st ? "/" + c.st : ""),
+              ),
         ),
       ),
     );
@@ -983,11 +995,22 @@ function paintOver() {
         ),
         h(
           "div",
-          { class: "rowf" },
+          { class: "rowf foot" },
           h(
             "button",
-            { class: "primary", id: "onew", onclick: newGame },
-            "Nouvelle partie",
+            { class: "fl", id: "oleave", onclick: leaveTable },
+            "Quitter la table",
+          ),
+          h(
+            "button",
+            {
+              id: "ostay",
+              onclick: () => {
+                overSeen = S.over.ts;
+                paintOver();
+              },
+            },
+            "Voir la table",
           ),
           S.order.length > 1
             ? h(
@@ -1005,16 +1028,9 @@ function paintOver() {
             : null,
           h(
             "button",
-            {
-              id: "ostay",
-              onclick: () => {
-                overSeen = S.over.ts;
-                paintOver();
-              },
-            },
-            "Voir la table",
+            { class: "primary", id: "onew", onclick: newGame },
+            "Nouvelle partie",
           ),
-          h("button", { onclick: leaveTable }, "Quitter la table"),
         ),
       ),
     ),

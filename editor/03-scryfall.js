@@ -98,26 +98,69 @@ function softRender() {
   render();
 }
 let frBusy = false;
+// carte du deck actif encore à traduire : connue de Scryfall, sans réponse FR
+const frPending = (name) =>
+  lang === "fr" && frData[normName(name)] === undefined && !!cardOf(name);
 async function hydrateFr() {
   if (lang !== "fr" || frBusy) return;
   frBusy = true;
+  paintTrProg();
   try {
     let found = 0;
-    // une carte à la fois, en relisant le deck : les cartes ajoutées entre-temps suivent
+    // une carte à la fois, en relisant le deck : les cartes ajoutées entre-temps suivent,
+    // et passent devant (frFirst)
     for (;;) {
       if (lang !== "fr") break;
-      const it = active().cards.find(
-        (x) => frData[normName(x.name)] === undefined && cardOf(x.name),
-      );
+      const cards = active().cards;
+      frFirst = frFirst.filter((k) => frData[k] === undefined);
+      const first = frFirst.length
+        ? cards.find((x) => normName(x.name) === frFirst[0] && cardOf(x.name))
+        : null;
+      if (frFirst.length && !first) frFirst.shift();
+      const it = first || cards.find((x) => frPending(x.name));
       if (!it) break;
       if (await resolveFr(it.name)) found++;
-      if (found && found % 12 === 0) softRender();
+      if (!document) break; // page fermée pendant la requête
+      paintFrName(it.name);
+      paintTrProg();
       await sleep(80); // rythme conseillé par Scryfall
     }
+    // nouveau tri par nom FR
     if (found) softRender();
   } finally {
     frBusy = false;
+    paintTrProg();
   }
+}
+// met à jour le nom d'une carte dans la liste sans tout redessiner
+function paintFrName(name) {
+  const k = normName(name);
+  for (const nm of $("#list").querySelectorAll(".nm")) {
+    if (nm.dataset.k !== k) continue;
+    const it = active().cards.find((x) => normName(x.name) === k);
+    if (!it) continue;
+    const dfc = nm.querySelector(".dfc");
+    nm.textContent = displayName(it);
+    if (dfc) nm.append(" ", dfc);
+    nm.classList.toggle("tr", frPending(it.name));
+  }
+}
+// progression globale de la traduction du deck actif (cachée en anglais ou une fois finie)
+function paintTrProg() {
+  if (!document) return; // page fermée
+  const chip = $("#trchip");
+  if (!chip) return;
+  const keys = new Set();
+  for (const x of active().cards)
+    if (cardOf(x.name)) keys.add(normName(x.name));
+  let done = 0;
+  for (const k of keys) if (frData[k] !== undefined) done++;
+  const show = lang === "fr" && done < keys.size;
+  chip.hidden = !show;
+  if (!show) return;
+  $("#trtxt").textContent = t("trProg")(done, keys.size);
+  chip.title = t("trTip");
+  $("#trbar").style.width = Math.round((100 * done) / keys.size) + "%";
 }
 async function resolveFr(name) {
   const k = normName(name);

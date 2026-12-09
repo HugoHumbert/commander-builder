@@ -1196,3 +1196,118 @@ dialog .df {
     grid-area: v;
   }
 }
+
+/* ---------- Rangées de boutons : boutons semblables ensemble, groupes séparés ---------- */
+/* barre du haut : deck | fichiers | proxys | annuler et jouer, un groupe ne se coupe pas */
+.deckpick {
+  column-gap: 18px;
+}
+.ibg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* pied de fenêtre : action annexe à gauche, Fermer / Annuler puis l'action principale à droite */
+dialog .df {
+  align-items: center;
+}
+dialog .df .dleft {
+  margin-right: auto;
+}
+@media (max-width: 480px) {
+  dialog .df .dleft {
+    flex-basis: 100%;
+  }
+}
+/* boutons d'une même famille, collés */
+.bgrp {
+  display: inline-flex;
+}
+.bgrp .btn {
+  border-radius: 0;
+}
+.bgrp .btn + .btn {
+  margin-left: -1px;
+}
+.bgrp .btn:first-child {
+  border-radius: 8px 0 0 8px;
+}
+.bgrp .btn:last-child {
+  border-radius: 0 8px 8px 0;
+}
+.bgrp .btn:hover {
+  position: relative;
+}
+/* import : destination */
+.imode {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.imode .seg {
+  display: flex;
+}
+.imode .seg button {
+  flex: 1;
+}
+.imode p.hint {
+  margin: 0;
+  min-height: 2.6em;
+}
+
+/* traduction FR en cours : reflet discret sur le nom, et progression globale */
+.nm.tr {
+  background: linear-gradient(
+      100deg,
+      var(--muted) 0 35%,
+      var(--ink) 50%,
+      var(--muted) 65% 100%
+    )
+    0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: trsheen 1.8s linear infinite;
+}
+@keyframes trsheen {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.trchip {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.trchip[hidden] {
+  display: none;
+}
+.trtrack {
+  display: block;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line2);
+  overflow: hidden;
+}
+.trtrack i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--gold);
+  transition: width 0.3s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nm.tr {
+    animation: none;
+    background: none;
+    color: var(--muted);
+  }
+}

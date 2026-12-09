@@ -268,6 +268,7 @@ function tokenOf(d) {
     pt2: f1 ? ptf(f1) : null,
     tl: d.type_line || f0.type_line || "",
     vig: (d.keywords || []).indexOf("Vigilance") >= 0,
+    loy: d.loyalty || f0.loyalty || "",
   };
 }
 // Jetons, emblèmes, jetons double face (The Ring…), donjons (Undercity), cartes d'aide (The Monarch)
@@ -440,6 +441,9 @@ async function fetchCards(entries, onProgress) {
     v.st = /spacecraft/i.test(v.tl) ? stationOf(ot) : 0;
     v.stx = starTxt(v.pt, ot);
     v.vig = (d.keywords || []).indexOf("Vigilance") >= 0;
+    // loyauté imprimée d'un planeswalker (recto, verso)
+    v.loy = d.loyalty || f0.loyalty || "";
+    v.loy2 = f[1] ? f[1].loyalty || "" : "";
     map[front(d.name)] = v;
     return v;
   };
@@ -485,6 +489,8 @@ async function fetchCards(entries, onProgress) {
     e.st = v ? v.st : 0;
     e.stx = v ? v.stx : "";
     e.vig = v ? v.vig : false;
+    e.loy = v ? v.loy : "";
+    e.loy2 = v ? v.loy2 : "";
     e.found = !!v;
   });
 }
@@ -534,6 +540,7 @@ function openDeck(preId) {
     type: "file",
     accept: ".txt,.json,.dek",
     id: "dfile",
+    hidden: true,
     onchange: async () => {
       const f = file.files[0];
       if (!f) return;
@@ -679,7 +686,7 @@ function openDeck(preId) {
       const up = h("input", {
         type: "file",
         accept: "image/*",
-        style: "width:92px",
+        hidden: true,
         onchange: async () => {
           if (!up.files[0]) return;
           try {
@@ -719,6 +726,15 @@ function openDeck(preId) {
           }),
           url,
           up,
+          h(
+            "button",
+            {
+              class: "dimg",
+              title: "Image du proxy depuis un fichier",
+              onclick: () => up.click(),
+            },
+            "Image…",
+          ),
         ),
       );
     });
@@ -818,6 +834,8 @@ function openDeck(preId) {
           st: en.st,
           stx: en.stx,
           vig: en.vig,
+          loy: en.loy,
+          loy2: en.loy2,
         });
     });
     saved[name] = {
@@ -995,7 +1013,13 @@ function openDeck(preId) {
         "div",
         { class: "rowf" },
         h("h4", {}, "Importer"),
+        // le champ fichier natif reste caché : un bouton comme son voisin
         file,
+        h(
+          "button",
+          { id: "dfilebtn", onclick: () => file.click() },
+          "Choisir un fichier…",
+        ),
         h(
           "button",
           {

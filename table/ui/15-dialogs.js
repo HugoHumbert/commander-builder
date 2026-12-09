@@ -60,7 +60,8 @@ function isType(c, t) {
     return (tl.indexOf("basic") >= 0 && isLand(c)) || BASICS.test(c.name);
   return tl.split(" // ")[0].indexOf(t) >= 0;
 }
-// v : { pid, zone, n (N cartes du dessus), search (tuteur : mélange à la fermeture),
+// v : { pid, zone, n (N cartes du dessus), rev (elles sont révélées : titre),
+//       search (tuteur : mélange à la fermeture),
 //       type (type présélectionné), types (types cochés : une carte d'un des types), filter }
 function openViewer(v) {
   const p = S.players[v.pid];
@@ -134,7 +135,16 @@ function openViewer(v) {
   if (mine) body.push(h("div", { class: "rowf", id: "vbar" }));
   body.push(h("div", { class: "grid", id: "vgrid" }));
   openModal(
-    CAP[v.zone] + " de " + p.name + (v.n ? " (" + v.n + " du dessus)" : ""),
+    CAP[v.zone] +
+      " de " +
+      p.name +
+      (v.n
+        ? " (" +
+          v.n +
+          " du dessus" +
+          (v.rev ? (v.n > 1 ? ", révélées" : ", révélée") : "") +
+          ")"
+        : ""),
     body,
     {
       fill: () => fillViewer(v),
@@ -249,59 +259,78 @@ function viewerBar(v, shown, list) {
           },
           t,
         );
+  // groupe de boutons avec son étiquette, omis s'il est vide
+  const grp = (label, ...bs) =>
+    bs.some(Boolean)
+      ? h("span", { class: "bgrp" }, h("span", { class: "bgl" }, label), bs)
+      : null;
   b.replaceChildren(
     h(
-      "button",
-      {
-        "data-vall": "",
-        disabled: !shown.length,
-        onclick: () => {
-          if (all) v.sel.clear();
-          else shown.forEach((id) => v.sel.add(id));
-          fillViewer(v);
+      "div",
+      { class: "vsel" },
+      h(
+        "button",
+        {
+          "data-vall": "",
+          disabled: !shown.length,
+          onclick: () => {
+            if (all) v.sel.clear();
+            else shown.forEach((id) => v.sel.add(id));
+            fillViewer(v);
+          },
         },
-      },
-      all ? "Tout désélectionner" : "Tout sélectionner",
+        all ? "Tout désélectionner" : "Tout sélectionner",
+      ),
+      h(
+        "span",
+        { class: "hint" + (hidden ? " vhid" : ""), id: "vcount" },
+        n
+          ? n +
+              (n > 1 ? " cartes sélectionnées" : " carte sélectionnée") +
+              (hidden
+                ? " (" +
+                  hidden +
+                  (hidden > 1 ? " masquées" : " masquée") +
+                  " par le filtre)"
+                : "")
+          : "Clique sur des cartes pour les sélectionner",
+      ),
     ),
     h(
-      "span",
-      { class: "hint" + (hidden ? " vhid" : ""), id: "vcount" },
-      n
-        ? n +
-            (n > 1 ? " cartes sélectionnées" : " carte sélectionnée") +
-            (hidden
-              ? " (" +
-                hidden +
-                (hidden > 1 ? " masquées" : " masquée") +
-                " par le filtre)"
-              : "")
-        : "Clique sur des cartes pour les sélectionner",
+      "div",
+      { class: "vacts" },
+      grp(
+        "Vers",
+        go("hand", null, "Main"),
+        go("battlefield", null, "Champ"),
+        go("graveyard", null, "Cimetière"),
+        go("exile", null, "Exil"),
+      ),
+      grp(
+        "Bibliothèque",
+        go("library", "top", "Dessus"),
+        go("library", "bottom", "Dessous"),
+      ),
+      v.zone === "library"
+        ? h(
+            "button",
+            {
+              "data-vsel": "reveal",
+              disabled: !n,
+              onclick: () =>
+                act({
+                  type: "reveal",
+                  cids: ids,
+                  what:
+                    n > 1
+                      ? n + " cartes de sa bibliothèque"
+                      : "une carte de sa bibliothèque",
+                }),
+            },
+            "Révéler",
+          )
+        : null,
     ),
-    go("hand", null, "Main"),
-    go("battlefield", null, "Champ"),
-    go("graveyard", null, "Cimetière"),
-    go("exile", null, "Exil"),
-    go("library", "top", "Dessus"),
-    go("library", "bottom", "Dessous"),
-    v.zone === "library"
-      ? h(
-          "button",
-          {
-            "data-vsel": "reveal",
-            disabled: !n,
-            onclick: () =>
-              act({
-                type: "reveal",
-                cids: ids,
-                what:
-                  n > 1
-                    ? n + " cartes de sa bibliothèque"
-                    : "une carte de sa bibliothèque",
-              }),
-          },
-          "Révéler",
-        )
-      : null,
   );
 }
 // déplacement depuis la fenêtre : les cartes gardent l'ordre affiché
@@ -539,16 +568,10 @@ function openToken() {
       style: "width:110px",
     });
   openModal("Créer un jeton", [
-    myTokens.length
-      ? h("h3", { class: "tkh" }, "Jetons et emblèmes de ton deck")
-      : null,
-    myTokens.length ? mine : null,
-    myTokens.length ? h("h3", { class: "tkh" }, "Tous les jetons") : null,
+    // options de toutes les créations de la fenêtre
     h(
       "div",
-      { class: "rowf" },
-      q,
-      h("button", { class: "primary", onclick: search }, "Chercher"),
+      { class: "rowf tkopts" },
       "Quantité",
       qty,
       h(
@@ -561,6 +584,17 @@ function openToken() {
         grpBox,
         "groupés",
       ),
+    ),
+    myTokens.length
+      ? h("h3", { class: "tkh" }, "Jetons et emblèmes de ton deck")
+      : null,
+    myTokens.length ? mine : null,
+    myTokens.length ? h("h3", { class: "tkh" }, "Tous les jetons") : null,
+    h(
+      "div",
+      { class: "rowf" },
+      q,
+      h("button", { class: "primary", onclick: search }, "Chercher"),
     ),
     h(
       "div",
@@ -645,12 +679,28 @@ function openEnd() {
       h(
         "div",
         {},
-        "Désigne le vainqueur : le résultat s'affiche chez tous les joueurs, qui peuvent ensuite relancer une partie avec les mêmes decks.",
+        "Désigne le vainqueur : le résultat s'affiche chez tous les joueurs, qui peuvent ensuite relancer une partie avec les mêmes decks. Pour abandonner seul (la partie continue pour les autres), déclare forfait.",
       ),
       h("label", {}, "Vainqueur ", pick),
       h(
         "div",
-        { class: "rowf" },
+        { class: "rowf foot" },
+        // forfait : seulement moi, la partie continue pour les autres (hôte compris)
+        me() && !me().out
+          ? h(
+              "button",
+              {
+                class: "fl",
+                id: "endforfeit",
+                title: "Abandonner seul : la partie continue pour les autres",
+                onclick: () => {
+                  closeModal();
+                  act({ type: "concede", pid: myId, v: true });
+                },
+              },
+              "Déclarer forfait",
+            )
+          : null,
         h(
           "button",
           {
@@ -665,25 +715,6 @@ function openEnd() {
           "Terminer la partie",
         ),
       ),
-      // forfait : seulement moi, la partie continue pour les autres (hôte compris)
-      me() && !me().out
-        ? h(
-            "div",
-            { class: "rowf" },
-            h("small", {}, "Ou abandonner seul, la partie continue :"),
-            h(
-              "button",
-              {
-                id: "endforfeit",
-                onclick: () => {
-                  closeModal();
-                  act({ type: "concede", pid: myId, v: true });
-                },
-              },
-              "Déclarer forfait",
-            ),
-          )
-        : null,
     ],
     { small: true },
   );

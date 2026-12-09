@@ -74,8 +74,10 @@ function applyStaticI18n() {
   set("importDesc", t("importDesc"));
   set("fileBtn", t("uploadFile"));
   set("doImportBtn", t("doImport"));
-  set("doImportHereBtn", t("doImportHere"));
-  set("doImportReplaceBtn", t("doImportReplace"));
+  set("imNew", t("imNew"));
+  set("imAdd", t("imAdd"));
+  set("imReplace", t("imReplace"));
+  paintImMode();
   set("importClose", t("close"));
   set("exportTitle", t("exportTitle"));
   set("fmtTxt", t("fmtTxt"));

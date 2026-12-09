@@ -2985,3 +2985,56 @@ button.primary {
   color: var(--mute);
   font-size: 12px;
 }
+
+/* ---------- Rangées de boutons : boutons semblables ensemble, groupes séparés ---------- */
+/* pied de fenêtre : action annexe à gauche (.fl), Annuler puis l'action principale à droite */
+.rowf.foot {
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.rowf.foot .fl {
+  margin-right: auto;
+}
+/* boutons d'une même famille, collés, avec leur étiquette */
+.bgrp {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.bgrp > .bgl {
+  font-size: 11px;
+  color: var(--mute);
+  margin-right: 2px;
+}
+/* barre de la fenêtre de cartes : sélection à gauche, destinations groupées à droite */
+#vbar {
+  justify-content: space-between;
+  row-gap: 6px;
+}
+#vbar .vsel,
+#vbar .vacts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+/* fenêtre des jetons : options communes à toutes les créations */
+.tkopts {
+  justify-content: flex-end;
+}
+
+/* loyauté d'un planeswalker : écusson sombre, nombre en grand */
+.card .ctrs span.loy {
+  min-width: 2.1em;
+  padding: 0.15em 0.3em 0.35em;
+  border-radius: 3px 3px 50% 50% / 3px 3px 45% 45%;
+  background: linear-gradient(#3a3a44, #15151b);
+  border: 1px solid #e8d9a8;
+  color: #fff;
+  text-align: center;
+  font-size: max(11px, calc(var(--cw) / 6));
+  font-weight: 800;
+  line-height: 1.1;
+  box-shadow: 0 1px 3px #000a;
+}

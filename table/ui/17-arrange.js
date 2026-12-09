@@ -87,10 +87,93 @@ function arrUnits() {
     u.bot = u.top + u.h;
     // hauteur de la carte seule (les attaches dépassent au-dessus)
     u.hc = u.h + Math.min(0, u.oy);
+    u.solo = !atts.length && !under.length;
     units.push(u);
   });
-  return units;
+  return arrPiles(units, cards);
 }
+/* Piles posées à la main : des cartes seules (sans attache) qui se recouvrent aux trois cinquièmes au moins
+   forment une pile, rangée d'un bloc et redressée en pile régulière (comme une pile
+   du menu : la carte du dessus devant, les autres dépassent vers le haut, un peu à droite).
+   La carte du dessus est la dernière dans l'ordre du champ de bataille (affichée devant). */
+const ARR_PILE = { cover: 0.6, dx: 0.05, dy: 0.15 };
+function arrPiles(units, cards) {
+  const solo = units.filter((u) => u.solo),
+    box = (u) => ({ x: u.c.x + u.ox, y: u.c.y + u.oy, w: u.w, h: u.h }),
+    over = (a, b) => {
+      const p = box(a),
+        q = box(b),
+        ix = Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x),
+        iy = Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y);
+      return (
+        ix > 0 &&
+        iy > 0 &&
+        ix * iy >= ARR_PILE.cover * Math.min(p.w * p.h, q.w * q.h)
+      );
+    };
+  const root = new Map(solo.map((u) => [u, u])),
+    find = (u) => (root.get(u) === u ? u : find(root.get(u)));
+  solo.forEach((a, i) =>
+    solo.slice(i + 1).forEach((b) => {
+      if (over(a, b)) root.set(find(a), find(b));
+    }),
+  );
+  const piles = new Map();
+  solo.forEach((u) => {
+    const r = find(u);
+    piles.set(r, (piles.get(r) || []).concat(u));
+  });
+  const order = new Map(cards.map((c, i) => [c.id, i])),
+    gone = new Set(),
+    out = [];
+  piles.forEach((ms) => {
+    if (ms.length < 2) return;
+    ms.sort((a, b) => order.get(b.id) - order.get(a.id)); // dessus d'abord
+    const top = ms[0],
+      // taille d'une carte droite de la pile (sinon celle du dessus)
+      ref = ms.find((m) => !m.c.tapped) || top,
+      dx = ref.w * ARR_PILE.dx,
+      dy = ref.hc * ARR_PILE.dy;
+    // place de chaque carte par rapport au dessus, puis boîte de toute la pile
+    let l = Infinity,
+      t = Infinity,
+      r = -Infinity,
+      b = -Infinity;
+    const members = ms.map((m, gi) => {
+      const ox = gi * dx,
+        oy = -gi * dy;
+      l = Math.min(l, ox + m.ox);
+      t = Math.min(t, oy + m.oy);
+      r = Math.max(r, ox + m.ox + m.w);
+      b = Math.max(b, oy + m.oy + m.h);
+      return { id: m.id, ox, oy };
+    });
+    const u = {
+      id: top.id,
+      c: top.c,
+      w: r - l,
+      h: b - t,
+      ox: l,
+      oy: t,
+      hc: Math.max(...ms.map((m) => m.hc)),
+      members,
+    };
+    u.cx = top.c.x + u.ox + u.w / 2;
+    u.cy = top.c.y + u.oy + u.h / 2;
+    u.top = top.c.y + u.oy;
+    u.bot = u.top + u.h;
+    ms.forEach((m) => gone.add(m));
+    out.push(u);
+  });
+  return units.filter((u) => !gone.has(u)).concat(out);
+}
+// positions envoyées pour une unité (toutes les cartes d'une pile posée à la main)
+const arrItemsOf = (u, p) =>
+  (u.members || [{ id: u.id, ox: 0, oy: 0 }]).map((m) => ({
+    cid: m.id,
+    x: +(p.x + m.ox).toFixed(2),
+    y: +(p.y + m.oy).toFixed(2),
+  }));
 // Rangées telles que le joueur les a posées : une carte en fait partie si sa hauteur (sans
 // ses attaches, qui dépassent au-dessus) recouvre au moins à moitié celle de la rangée. Une
 // carte engagée, moins haute, reste ainsi dans sa rangée. De gauche à droite dans chaque rangée.
@@ -224,7 +307,7 @@ function arrange(mode) {
   const pos = arrLay(lines.filter((l) => l.items.length));
   act({
     type: "posMany",
-    items: us.map((u) => ({ cid: u.id, x: pos[u.id].x, y: pos[u.id].y })),
+    items: us.flatMap((u) => arrItemsOf(u, pos[u.id])),
   });
 }
 // Mode retenu (clé cmdtable-arrange, « keep » par défaut : la disposition du joueur) : le

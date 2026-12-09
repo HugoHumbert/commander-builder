@@ -95,7 +95,7 @@ function askBox(label, def, o) {
           inp,
           h(
             "div",
-            { class: "rowf", style: "justify-content:flex-end" },
+            { class: "rowf foot" },
             h(
               "button",
               {
@@ -150,6 +150,7 @@ function cloneOf(c, at) {
     st: c.st,
     stx: c.stx,
     vig: c.vig,
+    loy: Core.faceLoy(c),
     img: c.side && c.img2 ? c.img2 : c.img,
     label: c.label,
     pt: c.side && c.pt2 != null ? c.pt2 : c.pt,
@@ -169,11 +170,36 @@ function bulkItems(ids, label) {
   label = label || "";
   const one = ids.length === 1,
     cs = ids.map((id) => S.cards[id]).filter(Boolean),
-    ct = (k, d) => () => act({ type: "counter", cids: ids, k: k, d: d });
+    ct = (k, d) => () => act({ type: "counter", cids: ids, k: k, d: d }),
+    // planeswalkers : la loyauté d'abord, et les touches + / − la changent
+    pw = cs.length && cs.every(Core.isPw),
+    loy = one && pw ? (cs[0].counters || {})[Core.LOY] || 0 : null;
   return [
     { h: "Marqueurs" + label },
-    ["+1/+1 : ajouter", ct("+1/+1", 1), one ? "+" : null],
-    ["-1/-1 : ajouter", ct("-1/-1", 1), one ? "−" : null],
+    pw
+      ? [
+          "Loyauté +1" + (loy != null ? " (" + loy + ")" : ""),
+          ct(Core.LOY, 1),
+          one ? "+" : null,
+        ]
+      : null,
+    pw ? ["Loyauté −1", ct(Core.LOY, -1), one ? "−" : null] : null,
+    pw
+      ? [
+          "Loyauté : activer une capacité…",
+          async () => {
+            const n = parseInt(
+              String(
+                (await askBox("Coût de loyauté (ex. +2, −3)", "-1")) || "",
+              ).replace("−", "-"),
+              10,
+            );
+            if (n) act({ type: "counter", cids: ids, k: Core.LOY, d: n });
+          },
+        ]
+      : null,
+    ["+1/+1 : ajouter", ct("+1/+1", 1), one && !pw ? "+" : null],
+    ["-1/-1 : ajouter", ct("-1/-1", 1), one && !pw ? "−" : null],
     [
       "Autre marqueur…",
       async () => {

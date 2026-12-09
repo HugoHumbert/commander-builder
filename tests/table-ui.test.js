@@ -531,6 +531,7 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     { name: "Atmospheric Greenhouse" },
     { name: "Smuggler's Copter" },
     { name: "Lord of Extinction" },
+    { name: "Chandra, Torch of Defiance" },
     { name: "Mountain", qty: 20 },
   ]);
   async function rules() {
@@ -882,6 +883,42 @@ describe("équipements, vaisseaux, * et actions groupées", () => {
     w.document.dispatchEvent(
       new Ev("pointerup", { bubbles: true, clientX: 300, clientY: 120 }),
     );
+  });
+
+  test("planeswalker : loyauté posée à l'arrivée, écusson sur la carte, menu et touches + / −", async () => {
+    const { t, put, el } = await rules();
+    const c = await put("Chandra, Torch of Defiance", 30);
+    const ctr = (k) => t.run(`S.cards["${c}"].counters["${k}"]`),
+      loy = () => ctr("loyauté");
+    assert.equal(loy(), 4);
+    await t.painted();
+    assert.equal(el(c).querySelector(".ctrs span.loy").textContent, "4");
+    // menu : loyauté d'abord, avec les touches + / − ; pas de +1/+1 sur ces touches
+    t.rightClick(el(c));
+    const m = t.menu();
+    assert.ok(m.includes("Loyauté +1 (4)"), m.join(" | "));
+    assert.ok(m.indexOf("Loyauté +1 (4)") < m.indexOf("+1/+1 : ajouter"));
+    t.clickMenu("Loyauté : activer une capacité…");
+    t.$("#ask input").value = "−3";
+    t.$("#askok").click();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(loy(), 1);
+    // touches + et − sur le planeswalker survolé
+    const key = (k) => {
+      t.run(`hover = document.querySelector('.bf .card[data-cid="${c}"]')`);
+      t.run(
+        `document.dispatchEvent(new KeyboardEvent("keydown", { key: "${k}", bubbles: true }))`,
+      );
+    };
+    key("+");
+    key("+");
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(loy(), 3);
+    key("-");
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(loy(), 2);
+    assert.equal(ctr("+1/+1"), undefined);
+    assert.equal(ctr("-1/-1"), undefined);
   });
 
   test("un vaisseau n'est pas une créature avant son seuil : pastille grisée, puis normale", async () => {
@@ -1847,17 +1884,32 @@ describe("menus du clic droit", () => {
     t.$("#askok").click();
     await new Promise((r) => setTimeout(r, 15));
     await t.painted();
-    assert.equal(t.$("#reveal").style.display, "grid");
-    assert.equal(t.$$("#reveal .cell").length, 3);
-    assert.match(
-      t.$("#reveal h2").textContent,
-      /^Tu révèles les 3 cartes du dessus de ta bibliothèque$/,
+    // régression : celui qui révèle peut agir dessus, comme quand il regarde
+    assert.notEqual(t.$("#reveal").style.display, "grid");
+    assert.ok(t.$("#modal #vbar"), "fenêtre de cartes avec ses actions");
+    assert.match(t.$("#modal").textContent, /3 du dessus, révélées/);
+    assert.deepEqual(
+      t.$$("#vgrid .cell .card").map((e) => e.dataset.cid),
+      lib.slice(0, 3),
     );
     assert.deepEqual(myZone(t, "library").slice(0, 3), lib.slice(0, 3));
     assert.match(
       t.run("S.log[S.log.length - 1].m"),
       /révèle les 3 cartes du dessus de sa bibliothèque : /,
     );
+    // il les range depuis la fenêtre
+    t.$(`#vgrid [data-vcid="${lib[0]}"] .card`).click();
+    t.$(`#vbar [data-vsel="hand"]`).click();
+    await t.painted();
+    assert.ok(myZone(t, "hand").includes(lib[0]));
+    // la carte du dessus révélée seule : pareil
+    t.run("closeModal()");
+    t.rightClick(t.$(".board.me .pile.library .card"));
+    t.clickMenu("Révéler la carte du dessus");
+    await new Promise((r) => setTimeout(r, 15));
+    await t.painted();
+    assert.ok(t.$("#modal #vbar"));
+    assert.match(t.$("#modal").textContent, /1 du dessus, révélée/);
   });
 
   test("régression : X cartes du dessus, une carte mise dessous quitte la fenêtre ; la fenêtre se ferme quand tout est traité", async () => {
@@ -3732,6 +3784,24 @@ describe("révéler", () => {
     });
     assert.match(guest.$("#reveal h2").textContent, /^Alice révèle/);
     assert.equal(guest.$("#reveal .cell small").textContent, "Dame Papillon");
+  });
+
+  test("révéler les cartes du dessus : les autres les voient, celui qui révèle a la fenêtre pour agir dessus", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    host.run("revealTop(2)");
+    await waitFor(() => guest.$("#reveal").style.display === "grid", {
+      msg: "affichée chez l'adversaire",
+    });
+    assert.equal(guest.$$("#reveal .cell").length, 2);
+    assert.match(
+      guest.$("#reveal h2").textContent,
+      /^Alice révèle les 2 cartes du dessus de sa bibliothèque$/,
+    );
+    assert.ok(host.$("#modal #vbar"));
+    assert.notEqual(host.$("#reveal").style.display, "grid");
   });
 });
 

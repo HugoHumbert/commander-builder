@@ -589,9 +589,14 @@ function discover(n) {
       ),
       h(
         "div",
-        { class: "rowf" },
+        { class: "rowf foot" },
         hc
           ? [
+              h(
+                "button",
+                { id: "dischand", onclick: () => go("hand") },
+                "Mettre dans ma main",
+              ),
               h(
                 "button",
                 {
@@ -602,11 +607,6 @@ function discover(n) {
                 spell
                   ? "Lancer (résolu → cimetière)"
                   : "Lancer (champ de bataille)",
-              ),
-              h(
-                "button",
-                { id: "dischand", onclick: () => go("hand") },
-                "Mettre dans ma main",
               ),
             ]
           : h(
@@ -622,6 +622,22 @@ function discover(n) {
     ],
     { small: true },
   );
+}
+// Révéler les n cartes du dessus : les autres les voient (#reveal) ; moi, j'ouvre la
+// fenêtre de cartes pour agir dessus comme quand je regarde (look : pas de #reveal).
+function revealTop(n) {
+  const ids = me().zones.library.slice(0, n);
+  if (!ids.length) return;
+  act({
+    type: "reveal",
+    cids: ids,
+    look: true,
+    what:
+      ids.length > 1
+        ? "les " + ids.length + " cartes du dessus de sa bibliothèque"
+        : "la carte du dessus de sa bibliothèque",
+  });
+  openViewer({ pid: myId, zone: "library", n: ids.length, rev: true });
 }
 function openLibMenu(x, y) {
   const m = me();
@@ -682,28 +698,14 @@ function openLibMenu(x, y) {
       [
         "Révéler la carte du dessus",
         () => {
-          if (top())
-            act({
-              type: "reveal",
-              cids: [top()],
-              what: "la carte du dessus de sa bibliothèque",
-            });
+          if (top()) revealTop(1);
         },
       ],
       [
         "Révéler les X cartes du dessus…",
         async () => {
           const n = await askN("Combien de cartes révéler ?", 3);
-          const ids = n ? me().zones.library.slice(0, n) : [];
-          if (ids.length)
-            act({
-              type: "reveal",
-              cids: ids,
-              what:
-                ids.length > 1
-                  ? "les " + ids.length + " cartes du dessus de sa bibliothèque"
-                  : "la carte du dessus de sa bibliothèque",
-            });
+          if (n) revealTop(n);
         },
       ],
       [
@@ -828,9 +830,13 @@ function keepHand() {
     });
     closeModal();
   };
-  openModal("Garder ma main", [info, grid, h("div", { class: "rowf" }, ok)], {
-    fill: fill,
-  });
+  openModal(
+    "Garder ma main",
+    [info, grid, h("div", { class: "rowf foot" }, ok)],
+    {
+      fill: fill,
+    },
+  );
 }
 // actions sur toute sa main : menu du fond de la main, et menu d'une carte de la main
 // (une main pleine ne laisse plus de fond où cliquer)

@@ -1254,3 +1254,87 @@ describe("noms dans le journal", () => {
     assert.equal(Core.lethal(s, s.players.p2), "21 blessures de Le Patron");
   });
 });
+
+describe("planeswalkers", () => {
+  function withPw() {
+    const s = Core.newState();
+    const cards = [
+      {
+        id: "pw",
+        name: "Ajani",
+        tl: "Legendary Planeswalker — Ajani",
+        loy: "4",
+      },
+      {
+        id: "xpw",
+        name: "Nissa",
+        tl: "Legendary Planeswalker — Nissa",
+        loy: "X",
+      },
+      {
+        id: "jace",
+        name: "Jace, Vryn's Prodigy // Jace, Telepath Unbound",
+        img2: "verso.jpg",
+        tl: "Legendary Creature — Human Wizard // Legendary Planeswalker — Jace",
+        pt: "0/2",
+        loy2: "5",
+      },
+      ...Array.from({ length: 10 }, (_, k) => ({
+        id: "c" + k,
+        name: "Carte " + k,
+        tl: "Creature — Rat",
+      })),
+    ];
+    Core.apply(s, {
+      type: "join",
+      by: "p1",
+      ts: ++ts,
+      player: { id: "p1", name: "Joueur 1", deck: "D" },
+      cards,
+      order: cards.map((c) => c.id),
+    });
+    return s;
+  }
+  const bf = (s, cid, o = {}) =>
+    act(s, "p1", {
+      type: "move",
+      cid,
+      to: { pid: "p1", zone: "battlefield" },
+      x: 10,
+      y: 10,
+      ...o,
+    });
+
+  test("un planeswalker arrive avec sa loyauté imprimée en marqueurs", () => {
+    const s = withPw();
+    bf(s, "pw");
+    assert.equal(s.cards.pw.counters[Core.LOY], 4);
+    assert.ok(Core.isPw(s.cards.pw));
+    // loyauté X, ou carte face cachée : rien à poser
+    bf(s, "xpw");
+    assert.equal(s.cards.xpw.counters[Core.LOY], undefined);
+    act(s, "p1", { type: "move", cid: "pw", to: { pid: "p1", zone: "hand" } });
+    bf(s, "pw", { faceDown: true });
+    assert.equal(s.cards.pw.counters[Core.LOY], undefined);
+    assert.ok(!Core.isPw(s.cards.pw));
+  });
+
+  test("activer une capacité change la loyauté ; le marqueur disparaît à 0", () => {
+    const s = withPw();
+    bf(s, "pw");
+    act(s, "p1", { type: "counter", cid: "pw", k: Core.LOY, d: -3 });
+    assert.equal(s.cards.pw.counters[Core.LOY], 1);
+    assert.match(lastLog(s), /retire 3 marqueurs loyauté sur Ajani/);
+    act(s, "p1", { type: "counter", cid: "pw", k: Core.LOY, d: -1 });
+    assert.equal(s.cards.pw.counters[Core.LOY], undefined);
+  });
+
+  test("une créature qui se transforme en planeswalker prend la loyauté de son verso", () => {
+    const s = withPw();
+    bf(s, "jace");
+    assert.equal(s.cards.jace.counters[Core.LOY], undefined);
+    act(s, "p1", { type: "transform", cid: "jace" });
+    assert.equal(s.cards.jace.counters[Core.LOY], 5);
+    assert.equal(Core.faceLoy(s.cards.jace), "5");
+  });
+});

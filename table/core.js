@@ -92,6 +92,8 @@ const Core = (function () {
     "st",
     "stx",
     "vig",
+    "loy",
+    "loy2",
     "tl",
   ];
   function copyVals(src) {
@@ -115,6 +117,8 @@ const Core = (function () {
       st: src.st,
       stx: src.stx,
       vig: src.vig,
+      loy: faceLoy(src),
+      loy2: "",
       tl: faceTl(src),
     };
   }
@@ -220,6 +224,9 @@ const Core = (function () {
       stx: String(d.stx || "").slice(0, 240),
       // vigilance : ne s'engage pas en attaquant
       vig: !!d.vig,
+      // loyauté imprimée d'un planeswalker (recto, verso), « X » compris
+      loy: String(d.loy || "").slice(0, 4),
+      loy2: String(d.loy2 || "").slice(0, 4),
       // groupe de cartes identiques (même clé, même contrôleur, sur le champ de bataille)
       grp: null,
       att: null,
@@ -279,6 +286,22 @@ const Core = (function () {
     if (!c.img2) return t;
     const v = t.split(" // ");
     return v[c.side ? 1 : 0] || v[0];
+  }
+  // Planeswalker (face visible) : arrive avec ses marqueurs loyauté (CR 306.5b)
+  const LOY = "loyauté";
+  function isPw(c) {
+    return !!c && !c.faceDown && /planeswalker/i.test(faceTl(c));
+  }
+  function faceLoy(c) {
+    return String((c.side && c.img2 ? c.loy2 : c.loy) || "");
+  }
+  // pose la loyauté imprimée si la carte n'a pas encore de marqueur loyauté
+  function enterLoy(c) {
+    const n = parseInt(faceLoy(c), 10);
+    if (isPw(c) && n > 0 && !(c.counters || {})[LOY]) {
+      c.counters = c.counters || {};
+      c.counters[LOY] = n;
+    }
   }
   // Est-ce une créature en ce moment ? Un vaisseau l'est à partir de son seuil de
   // marqueurs charge, un véhicule une fois piloté (c.crew, jusqu'à la fin du tour).
@@ -623,6 +646,7 @@ const Core = (function () {
         // jouer directement l'autre face (carte modale double face, ex. un Pathway)
         c.side = o && o.side && c.img2 ? 1 : 0;
         if (c.side) r.name = cardName(c);
+        enterLoy(c);
         if (c.cmd && r.from === "command") c.casts = (c.casts || 0) + 1;
         // terrain joué depuis la main : compté pour ce tour (CR 305.2)
         if (
@@ -1866,6 +1890,7 @@ const Core = (function () {
         const c = mkCard(d, p.id);
         c.zone = "battlefield";
         setPos(c, d.x, d.y);
+        enterLoy(c); // copie d'un planeswalker
         s.cards[c.id] = c;
         p.zones.battlefield.push(c.id);
         say(
@@ -1898,6 +1923,8 @@ const Core = (function () {
         if (!c || !c.img2) break;
         const was = shown(c);
         c.side = c.side ? 0 : 1;
+        // une face planeswalker (ex. Jace, prodige de Vryn) arrive avec sa loyauté
+        if (c.zone === "battlefield") enterLoy(c);
         say(
           s,
           a,
@@ -2062,6 +2089,9 @@ const Core = (function () {
     origName: origName,
     faceTl: faceTl,
     isCreature: isCreature,
+    isPw: isPw,
+    faceLoy: faceLoy,
+    LOY: LOY,
     attachedTo: attachedTo,
     powerOf: powerOf,
     combatants: combatants,

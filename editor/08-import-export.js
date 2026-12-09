@@ -4,8 +4,28 @@
 "use strict";
 /* ================= import / export ================= */
 const importDlg = $("#importDlg");
+// destination de l'import : "new", "add" ou "replace" (nouveau deck par défaut)
+let imMode = "new";
+function paintImMode() {
+  [...$("#imMode").children].forEach((x) =>
+    x.classList.toggle("on", x.dataset.im === imMode),
+  );
+  const d = active() ? active().name : "";
+  $("#imHint").textContent =
+    imMode === "new"
+      ? t("imHintNew")
+      : t(imMode === "add" ? "imHintAdd" : "imHintReplace")(d);
+}
+$("#imMode").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-im]");
+  if (!b) return;
+  imMode = b.dataset.im;
+  paintImMode();
+});
 $("#importBtn").onclick = () => {
   $("#importText").value = "";
+  imMode = "new";
+  paintImMode();
   importDlg.showModal();
 };
 $("#importClose").onclick = () => importDlg.close();
@@ -24,17 +44,7 @@ $("#fileInp").onchange = (e) => {
 $("#doImportBtn").onclick = async () => {
   const v = $("#importText").value;
   importDlg.close();
-  await doImport(v);
-};
-$("#doImportHereBtn").onclick = async () => {
-  const v = $("#importText").value;
-  importDlg.close();
-  await doImport(v, "add");
-};
-$("#doImportReplaceBtn").onclick = async () => {
-  const v = $("#importText").value;
-  importDlg.close();
-  await doImport(v, "replace");
+  await doImport(v, imMode === "new" ? null : imMode);
 };
 const exportDlg = $("#exportDlg");
 let exFmt = "txt";
