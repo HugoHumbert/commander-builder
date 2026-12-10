@@ -3019,6 +3019,11 @@ button.primary {
   flex-wrap: wrap;
   gap: 8px 14px;
 }
+/* la sélection occupe toujours sa propre ligne : la longueur du texte
+   (« Clique sur… » ou « 1 carte sélectionnée ») ne déplace plus les boutons */
+#vbar .vsel {
+  flex: 1 1 100%;
+}
 /* fenêtre des jetons : options communes à toutes les créations */
 .tkopts {
   justify-content: flex-end;

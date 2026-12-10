@@ -2766,6 +2766,43 @@ describe("multijoueur", () => {
     assert.equal(host.run("S.log[S.log.length - 1].m"), "Bob : coucou");
   });
 
+  test("régression : un clic sur ± compte même si le plateau est redessiné entre l'appui et le relâchement", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    await host.painted();
+    const hostId = host.run("myId");
+    const life0 = host.run("me().life");
+    const w = host.window,
+      Ev = w.PointerEvent || w.MouseEvent,
+      o = { bubbles: true, button: 0, clientX: 5, clientY: 5 };
+    const minus = host.$(".board.me [data-life] button");
+    minus.dispatchEvent(new Ev("pointerdown", o));
+    // l'autre joueur perd des PV au même moment : le plateau est redessiné
+    await guest.act({ type: "life", pid: guest.run("myId"), d: -1 });
+    await waitFor(
+      () =>
+        host.run(
+          "S.players[" + JSON.stringify(guest.run("myId")) + "].life",
+        ) ===
+        life0 - 1,
+    );
+    await host.painted();
+    assert.ok(!minus.isConnected, "le bouton a été remplacé");
+    minus.dispatchEvent(new Ev("pointerup", o));
+    await waitFor(() => host.run("me().life") === life0 - 1, {
+      msg: "PV de l'hôte",
+    });
+    // une seule fois, même si un clic suit
+    minus.dispatchEvent(
+      new w.MouseEvent("click", { bubbles: true, detail: 1 }),
+    );
+    await host.painted();
+    assert.equal(host.run("me().life"), life0 - 1);
+    assert.ok(hostId);
+  });
+
   test("quand un joueur quitte la table, son plateau disparaît et le compte est mis à jour", async () => {
     const hub = makeHub();
     const { t: host, code } = await seated({ hub });

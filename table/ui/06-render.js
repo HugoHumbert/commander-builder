@@ -296,12 +296,23 @@ const opposingCommanders = (pid) =>
 const canEditCmd = (pid, c) => pid === myId || c.owner === myId;
 function boardEl(p, mine) {
   const z = p.zones;
+  // ± agit dès l'appui : les actions des autres joueurs redessinent l'en-tête,
+  // et un bouton remplacé entre l'appui et le relâchement perdrait son clic.
+  // Le clic ne sert plus qu'au clavier (detail 0).
+  const go = (type, d, e) =>
+    act({ type: type, pid: p.id, d: e.shiftKey ? d * 5 : d });
   const pm = (type, d, t) =>
     h(
       "button",
       {
-        onclick: (e) =>
-          act({ type: type, pid: p.id, d: e.shiftKey ? d * 5 : d }),
+        onpointerdown: (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          go(type, d, e);
+        },
+        onclick: (e) => {
+          if (e.detail === 0) go(type, d, e);
+        },
         title: "Maj : ×5",
       },
       t,
