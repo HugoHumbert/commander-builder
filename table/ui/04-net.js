@@ -127,7 +127,8 @@ function hostData(c, d) {
     hostApply(d.a);
   } else if (d.t === "img") {
     if (d.k && d.d && !IMG.has(d.k)) {
-      putImg(d.k, d.d);
+      // gardée : l'hôte qui recharge sa table la retrouve, même si l'auteur est parti
+      putImg(d.k, d.d, true);
       bcast({ t: "img", k: d.k, d: d.d }, c);
     }
   } else if (d.t === "need")
@@ -271,13 +272,19 @@ function clientData(d) {
     imgWait.clear();
     prev.clear();
     render();
+    // mes images que l'hôte n'a pas (il a pu recharger sa page) : recto, verso et dos
     const have = new Set(d.have || []),
-      mineKeys = new Set();
+      mineKeys = new Set(),
+      mine = (k) => {
+        if (/^p:/.test(k || "") && !have.has(k)) mineKeys.add(k);
+      };
     Object.keys(S.cards).forEach((id) => {
       const c = S.cards[id];
-      if (c.owner === myId && /^p:/.test(c.img) && !have.has(c.img))
-        mineKeys.add(c.img);
+      if (c.owner !== myId) return;
+      mine(c.img);
+      mine(c.img2);
     });
+    if (me()) mine(me().back);
     mineKeys.forEach((k) => {
       const v = IMG.get(k);
       if (v) sendImg(k);

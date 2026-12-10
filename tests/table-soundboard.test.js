@@ -18,7 +18,7 @@ const DECK = editorDeck([
 // jsdom ne joue pas l'audio : chaque lecture est notée dans window.heard
 const listen = (t) =>
   t.run(
-    "window.heard = []; sbAudio = (d) => { window.heard.push(d); return { play() {}, pause() { window.paused = (window.paused || 0) + 1; } }; }",
+    "window.heard = []; window.audios = []; sbAudio = (d) => { window.heard.push(d); const o = { volume: 1, play() {}, pause() { window.paused = (window.paused || 0) + 1; } }; window.audios.push(o); return o; }",
   );
 async function seat(t, code, name) {
   if (code) await t.join(code, name);
@@ -190,5 +190,46 @@ describe("soundboard", () => {
     play(t);
     assert.equal(t.run("window.heard.length"), 0);
     assert.match(t.$("#sbfx").textContent, /Alice : a/);
+  });
+  test("curseurs de volume : général (réglages) × soundboard (panneau), gardés au rechargement", async () => {
+    const idb = new Map();
+    const t = await open({ editor: DECK, idb });
+    await seat(t, null, "Alice");
+    const slide = (sel, v) => {
+      const r = t.$(sel);
+      r.value = String(v);
+      r.dispatchEvent(new t.window.Event("input", { bubbles: true }));
+    };
+    assert.equal(
+      t.$("#bvol").value,
+      "100",
+      "volume général à 100 % par défaut",
+    );
+    assert.equal(t.$("#sbvol").value, "100");
+    await addFiles(t, [["a.mp3", "1"]]);
+    t.$("#bsb").click();
+    await waitFor(() => t.$$("#sblist [data-sb]").length === 1);
+    play(t);
+    assert.equal(t.run("window.audios[0].volume"), 0.8);
+    // le son en cours suit les curseurs
+    slide("#sbvol", 50);
+    assert.equal(t.run("window.audios[0].volume"), 0.4);
+    slide("#bvol", 50);
+    assert.equal(t.run("window.audios[0].volume"), 0.2);
+    assert.equal(t.run("store('cmdtable-vol')"), 0.5);
+    assert.equal(t.run("store('cmdtable-sbvol')"), 0.5);
+    // volume à zéro : plus rien n'est joué
+    slide("#bvol", 0);
+    await new Promise((r) => setTimeout(r, 750));
+    play(t);
+    assert.equal(t.run("window.heard.length"), 1);
+    // rechargement : curseurs à leur place
+    const t2 = await open({
+      editor: DECK,
+      idb,
+      local: { "cmdtable-vol": 0.3, "cmdtable-sbvol": 0.6 },
+    });
+    assert.equal(t2.$("#bvol").value, "30");
+    assert.equal(t2.$("#sbvol").value, "60");
   });
 });

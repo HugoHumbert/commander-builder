@@ -111,6 +111,27 @@ function paintImg(e, ref) {
   wantImg(ref);
   return false;
 }
+// Invité : envoie à l'hôte une de mes images locales avant de s'en servir (jeton
+// créé en cours de partie : l'hôte a pu recharger sa table depuis le chargement du
+// deck). Une fois par connexion ; l'hôte n'a rien à envoyer, on lui demande.
+const imgShared = new Set();
+let imgSharedConn = null;
+async function shareImg(k) {
+  if (isHost || !/^p:/.test(k || "") || !hostConn) return;
+  if (imgSharedConn !== hostConn) {
+    imgShared.clear();
+    imgSharedConn = hostConn;
+  }
+  if (imgShared.has(k)) return;
+  imgShared.add(k);
+  const d = IMG.get(k) || (await imgdb.get(k));
+  if (!d) return;
+  putImg(k, d);
+  if (hostConn && hostConn.open)
+    try {
+      hostConn.send({ t: "img", k: k, d: d });
+    } catch (e) {}
+}
 function sendImg(k) {
   const d = IMG.get(k);
   if (!d) return;

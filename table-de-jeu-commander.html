@@ -432,6 +432,16 @@
             Clique sur un son : toute la table l'entend. Fichiers audio courts
             (quelques secondes, 500 Ko au plus), gardés dans ce navigateur.
           </p>
+          <label class="svol"
+            ><span>Volume</span
+            ><input
+              type="range"
+              id="sbvol"
+              min="0"
+              max="100"
+              step="5"
+              aria-label="Volume de la soundboard"
+          /></label>
           <div id="sblist"></div>
           <p id="sbempty">Aucun son pour l'instant.</p>
           <div class="rowf foot">
@@ -493,6 +503,16 @@
           <label class="srow"
             ><input type="checkbox" id="bsound" /><span>Sons</span></label
           >
+          <label class="svol"
+            ><span>Volume</span
+            ><input
+              type="range"
+              id="bvol"
+              min="0"
+              max="100"
+              step="5"
+              aria-label="Volume général"
+          /></label>
           <div class="slisten" id="slisten"></div>
           <label class="srow"
             ><input type="checkbox" id="bsbon" /><span

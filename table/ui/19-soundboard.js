@@ -18,7 +18,25 @@ const sbdb = kv("cmdtable-snd", "snd"),
 let mySounds = [], // [{ k, name }]
   sbSentConn = null,
   sbLast = 0,
-  sbOn = store("cmdtable-sb") !== false;
+  sbOn = store("cmdtable-sb") !== false,
+  sbVol = volOf(store("cmdtable-sbvol"), 1);
+// volume d'un son de la soundboard : réglage du panneau × volume général
+const sbLevel = () => 0.8 * sbVol * vol;
+function setSbVol(v) {
+  sbVol = volOf(v, sbVol);
+  store("cmdtable-sbvol", sbVol === 1 ? null : sbVol);
+  sbVolSync();
+}
+// curseur du panneau et sons en cours
+function sbVolSync() {
+  const r = $("#sbvol");
+  if (r) r.value = String(Math.round(sbVol * 100));
+  sbPlaying.forEach((a) => {
+    try {
+      a.volume = sbLevel();
+    } catch (e) {}
+  });
+}
 // lecture d'un son (remplacé dans les tests : jsdom ne joue pas l'audio)
 let sbAudio = (d) => new Audio(d);
 
@@ -176,7 +194,7 @@ function sbHear(m) {
     p = S.players[m.p];
   if (!d || !p) return;
   sbBubble(p.name, m.n);
-  if (muted || (!sbOn && m.p !== myId)) return;
+  if (muted || !sbLevel() || (!sbOn && m.p !== myId)) return;
   const old = sbPlaying.get(m.p);
   if (old)
     try {
@@ -184,7 +202,7 @@ function sbHear(m) {
     } catch (e) {}
   try {
     const a = sbAudio(d);
-    a.volume = 0.8;
+    a.volume = sbLevel();
     sbPlaying.set(m.p, a);
     const r = a.play();
     if (r && r.catch) r.catch(() => {});
@@ -209,6 +227,8 @@ function sbBubble(who, name) {
 
 /* ----- panneau ----- */
 function paintSb() {
+  // page fermée pendant la lecture d'IndexedDB (tests)
+  if (!document) return;
   const list = $("#sblist");
   if (!list) return;
   list.replaceChildren(
@@ -276,6 +296,8 @@ $("#sblist").onclick = (e) => {
   else if (t.dataset.sbren) renameSound(t.dataset.sbren);
   else if (t.dataset.sbdel) removeSound(t.dataset.sbdel);
 };
+$("#sbvol").oninput = (e) => setSbVol(Number(e.target.value) / 100);
+sbVolSync();
 $("#bsbon").checked = sbOn;
 $("#bsbon").onchange = (e) => setSbOn(e.target.checked);
 document.addEventListener("pointerdown", (e) => {

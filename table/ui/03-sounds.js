@@ -8,7 +8,22 @@
          ou hors ligne (OfflineAudioContext), ce qui permet de les écouter ou de les tester. */
 let AC = null,
   master = null,
-  muted = store("cmdtable-muted") === true;
+  muted = store("cmdtable-muted") === true,
+  // volume général, de 0 à 1 (sons de la table et soundboard)
+  vol = volOf(store("cmdtable-vol"), 1);
+function volOf(v, def) {
+  return typeof v === "number" && v >= 0 && v <= 1 ? v : def;
+}
+// sortie vers les haut-parleurs : le gain du volume général s'il existe (contexte temps réel)
+const spk = (a) => a.vout || a.destination;
+function setVol(v) {
+  vol = volOf(v, vol);
+  store("cmdtable-vol", vol === 1 ? null : vol);
+  if (AC && AC.vout) AC.vout.gain.value = vol;
+  const r = $("#bvol");
+  if (r) r.value = String(Math.round(vol * 100));
+  if (typeof sbVolSync === "function") sbVolSync();
+}
 const noiseBufs = new WeakMap();
 function noiseBuf(a) {
   let b = noiseBufs.get(a);
@@ -247,7 +262,7 @@ const SOUNDS = {
     ws.curve = pipeCurve(jit(6, 0.3));
     ws.oversample = "4x";
     post.gain.value = 0.66;
-    pre.connect(ws).connect(post).connect(a.destination);
+    pre.connect(ws).connect(post).connect(spk(a));
     let at = t,
       vol = 1;
     for (let i = 0; i < hits; i++) {
@@ -292,14 +307,17 @@ function chain(a) {
   lp.type = "lowpass";
   lp.frequency.value = 9000;
   g.gain.value = 0.8;
-  lp.connect(comp).connect(g).connect(a.destination);
+  lp.connect(comp).connect(g).connect(spk(a));
   return lp;
 }
 function sfx(name) {
-  if (muted || !SOUNDS[name]) return;
+  if (muted || !vol || !SOUNDS[name]) return;
   try {
     if (!AC) {
       AC = new (window.AudioContext || window.webkitAudioContext)();
+      AC.vout = AC.createGain();
+      AC.vout.gain.value = vol;
+      AC.vout.connect(AC.destination);
       master = chain(AC);
     }
     if (AC.state === "suspended") AC.resume();

@@ -474,6 +474,9 @@ function openToken() {
     }),
     grpBox = h("input", { type: "checkbox", checked: true });
   const make = (d) => {
+    // images locales d'un jeton perso : l'hôte doit les avoir pour les montrer
+    shareImg(d.img);
+    shareImg(d.img2);
     const n = clampN(parseInt(qty.value, 10) || 1, 1, 99),
       used = [],
       ids = [],

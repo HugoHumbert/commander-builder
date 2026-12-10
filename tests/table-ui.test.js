@@ -25,7 +25,16 @@ const DECK = editorDeck([
   { name: "Relentless Rats", qty: 5 },
   { name: "Vincent Valentine // Galian Beast" },
 ]);
-const TREE = { Rakdos: { "judith.png": "img" } };
+const TREE = {
+  Rakdos: {
+    "judith.png": "img",
+    "dos.png": "img",
+    "anneau.png": "img",
+    "tente.png": "img",
+  },
+};
+// dos perso : une image à part (aucune carte du deck ne l'utilise)
+const DOS_REF = "lib:Proxys/Rakdos/dos.png";
 
 /** IndexedDB de l'éditeur avec le dossier « Proxys » déjà enregistré. */
 function proxyFolder(perm) {
@@ -1554,6 +1563,71 @@ describe("jetons", () => {
       },
       { msg: "image du jeton chez l'invité" },
     );
+  });
+
+  test("régression : un jeton perso créé après la reprise de la table par l'hôte montre son image (recto et verso)", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const ed = {
+      ...DECK,
+      decks: [
+        {
+          ...DECK.decks[0],
+          tokens: [
+            {
+              name: "L'Anneau // L'Anneau vous tente",
+              tl: "Emblème",
+              img: "lib:Proxys/Rakdos/anneau.png",
+              img2: "lib:Proxys/Rakdos/tente.png",
+            },
+          ],
+        },
+      ],
+    };
+    const guest = await guestOf(hub, code, { editor: ed });
+    await waitFor(() => host.run("S.order.length") === 2);
+    host.run("nav = () => {}");
+    host.$("#bhome").click();
+    await waitFor(() => host.run("store('cmdtable-save')"), {
+      msg: "sauvegarde",
+    });
+    const save = host.run("store('cmdtable-save')");
+    await waitFor(() => /pause/i.test(guest.$("#status").textContent), {
+      msg: "pause",
+    });
+    // l'hôte revient dans une page neuve, sans les images reçues
+    const again = await open({
+      hub,
+      local: {
+        "cmdtable-save": save,
+        "cmdtable-ids": host.run("store('cmdtable-ids')"),
+      },
+    });
+    again.$("#lresume").click();
+    await waitFor(() => guest.$("#status").textContent === "Connecté", {
+      msg: "reconnexion de l'invité",
+      timeout: 15000,
+    });
+    guest.$("#btoken").click();
+    const cell = await waitFor(() => guest.$("#tkdeck .cell[data-ctok]"));
+    cell.click();
+    const tok = await waitFor(
+      () => cardsNamed(again, "L'Anneau // L'Anneau vous tente")[0],
+      {
+        msg: "jeton chez l'hôte",
+      },
+    );
+    await waitFor(
+      () => {
+        const e = again.$(`.bf .card[data-cid="${tok.id}"]`);
+        return e && /data:/.test(e.style.backgroundImage);
+      },
+      { msg: "image du jeton chez l'hôte" },
+    );
+    // verso : l'hôte a aussi l'image, prête pour la transformation
+    await waitFor(() => again.run(`IMG.has(${JSON.stringify(tok.img2)})`), {
+      msg: "image du verso chez l'hôte",
+    });
   });
 
   test("la recherche couvre emblèmes, jetons double face et cartes d'aide (Monarque…)", async () => {
@@ -3634,6 +3708,58 @@ describe("dos des cartes personnalisé", () => {
     assert.equal(
       t.run("store('cmdtable-decks')").Rakdos.back,
       "https://ex.test/dos.png",
+    );
+  });
+
+  test("l'hôte et un troisième joueur voient le dos perso d'un invité", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code, { editor: withBack(DOS_REF) });
+    assert.match(guest.run("me().back"), /^p:/);
+    await waitFor(
+      () => /data:/.test(bg(host.$("#opps .pile.library .card.back"))),
+      { msg: "dos de l'invité chez l'hôte" },
+    );
+    const third = await guestOf(hub, code);
+    await waitFor(
+      () =>
+        third
+          .$$("#opps .pile.library .card.back")
+          .some((e) => /data:/.test(bg(e))),
+      { msg: "dos de l'invité chez un joueur arrivé après" },
+    );
+  });
+
+  test("régression : après la reprise de la table par l'hôte, le dos perso d'un invité reste visible", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code, { editor: withBack(DOS_REF) });
+    await waitFor(() => host.run("S.order.length") === 2);
+    host.run("nav = () => {}");
+    host.$("#bhome").click();
+    await waitFor(() => host.run("store('cmdtable-save')"), {
+      msg: "sauvegarde",
+    });
+    const save = host.run("store('cmdtable-save')");
+    await waitFor(() => /pause/i.test(guest.$("#status").textContent), {
+      msg: "pause",
+    });
+    // l'hôte revient dans une page neuve : il n'a plus les images reçues
+    const again = await open({
+      hub,
+      local: {
+        "cmdtable-save": save,
+        "cmdtable-ids": host.run("store('cmdtable-ids')"),
+      },
+    });
+    again.$("#lresume").click();
+    await waitFor(() => guest.$("#status").textContent === "Connecté", {
+      msg: "reconnexion de l'invité",
+      timeout: 15000,
+    });
+    await waitFor(
+      () => /data:/.test(bg(again.$("#opps .pile.library .card.back"))),
+      { msg: "dos de l'invité chez l'hôte revenu" },
     );
   });
 });

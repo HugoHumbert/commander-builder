@@ -158,6 +158,10 @@ $("#bsound").onchange = (e) => {
   store("cmdtable-muted", muted);
   if (!muted) sfx("tick");
 };
+$("#bvol").value = String(Math.round(vol * 100));
+$("#bvol").oninput = (e) => setVol(Number(e.target.value) / 100);
+// petit clic pour entendre le niveau choisi
+$("#bvol").onchange = () => sfx("tick");
 $("#showcur").checked = curShow;
 $("#showcur").onchange = (e) => setCursors(e.target.checked);
 $("#pipe").checked = pipeOn;
