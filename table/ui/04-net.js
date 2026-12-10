@@ -109,6 +109,7 @@ function openPeer() {
 function hostData(c, d) {
   if (!d || c.dead) return;
   c.last = Date.now();
+  if (sbHostData(c, d)) return;
   if (d.t === "hello") {
     c.pid = d.pid;
     if (S.players[d.pid] && !S.players[d.pid].online)
@@ -264,6 +265,7 @@ function lostHost(p, quiet) {
 function clientData(d) {
   if (!d) return;
   lastPong = Date.now();
+  if (sbClientData(d)) return;
   if (d.t === "state") {
     S = d.s;
     imgWait.clear();

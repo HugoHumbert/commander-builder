@@ -3043,3 +3043,101 @@ button.primary {
   line-height: 1.1;
   box-shadow: 0 1px 3px #000a;
 }
+
+/* soundboard : panneau sous son bouton (position posée par setSbPanel) */
+#sbp {
+  position: fixed;
+  z-index: 60;
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: linear-gradient(#2b1d14, #170f0b);
+  border: 1px solid var(--gold3);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px #000c;
+}
+#sbp[hidden],
+#sbempty[hidden] {
+  display: none;
+}
+#sbp h3 {
+  margin: 0;
+  font-size: 15px;
+  font-family: Cinzel, "Shippori Mincho", serif;
+  color: var(--gold);
+}
+#sbp .sbhint,
+#sbempty {
+  margin: 0;
+  color: var(--mute);
+  font-size: 12px;
+}
+#sblist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 50vh;
+  overflow: auto;
+}
+#sblist .sbi {
+  display: inline-flex;
+  align-items: stretch;
+}
+#top #sblist .sbplay {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  border-radius: 8px 0 0 8px;
+}
+#top #sblist .sbx {
+  padding: 4px 7px;
+  border-radius: 0;
+  border-left-width: 0;
+  color: var(--mute);
+}
+#top #sblist .sbx:last-child {
+  border-radius: 0 8px 8px 0;
+}
+#top #sblist .sbx:hover {
+  color: var(--gold);
+}
+/* bulles « 🔊 Alice : son », en bas à gauche */
+#sbfx {
+  position: fixed;
+  left: 16px;
+  bottom: 24px;
+  z-index: 290;
+  display: grid;
+  gap: 6px;
+  pointer-events: none;
+}
+#sbfx .sbb {
+  padding: 6px 14px;
+  border-radius: 18px;
+  background: #1c130dee;
+  border: 1px solid var(--gold3);
+  box-shadow: 0 4px 14px #0009;
+  font-size: 13px;
+  animation: sbin 0.25s ease-out;
+  transition: opacity 0.5s;
+}
+#sbfx .sbb b {
+  color: var(--gold);
+}
+#sbfx .sbb.fade {
+  opacity: 0;
+}
+@keyframes sbin {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #sbfx .sbb {
+    animation: none;
+  }
+}

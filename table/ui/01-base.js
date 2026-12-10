@@ -39,6 +39,7 @@ function decorate() {
     ["#buntap", "untap"],
     ["#btoken", "coin"],
     ["#bdice", "dice"],
+    ["#bsb", "speaker"],
     ["#bturn", "hourglass"],
     ["#bend", "flag"],
     ["#bleave", "door"],

@@ -57,6 +57,18 @@
         />
       </symbol>
       <symbol
+        id="i-speaker"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M4 9.5h3.5L12.5 5v14l-5-4.5H4z" />
+        <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+      </symbol>
+      <symbol
         id="i-dice"
         viewBox="0 0 24 24"
         fill="none"
@@ -405,6 +417,28 @@
         <button id="bdeck" class="primary">Charger un deck</button>
         <button id="btoken">Jeton</button>
         <button id="bdice">Dés</button>
+        <button
+          id="bsb"
+          title="Soundboard : faire entendre un son à toute la table"
+          aria-haspopup="true"
+          aria-expanded="false"
+          aria-controls="sbp"
+        >
+          Sons
+        </button>
+        <div id="sbp" role="dialog" aria-label="Soundboard" hidden>
+          <h3>Soundboard</h3>
+          <p class="sbhint">
+            Clique sur un son : toute la table l'entend. Fichiers audio courts
+            (quelques secondes, 500 Ko au plus), gardés dans ce navigateur.
+          </p>
+          <div id="sblist"></div>
+          <p id="sbempty">Aucun son pour l'instant.</p>
+          <div class="rowf foot">
+            <button id="sbadd" class="primary">Ajouter des sons…</button>
+          </div>
+          <input type="file" id="sbfile" accept="audio/*" multiple hidden />
+        </div>
         <button id="battack" title="Déclarer une attaque (A)">Attaquer</button>
         <button id="buntap" title="Dégager tous mes permanents (U)">
           Dégager tout
@@ -460,6 +494,13 @@
             ><input type="checkbox" id="bsound" /><span>Sons</span></label
           >
           <div class="slisten" id="slisten"></div>
+          <label class="srow"
+            ><input type="checkbox" id="bsbon" /><span
+              >Soundboard des autres joueurs<small
+                >Entendre les sons qu'ils font jouer</small
+              ></span
+            ></label
+          >
           <h4 class="ssec">Partie <small>pour toute la table</small></h4>
           <label class="srow"
             ><input type="checkbox" id="bstar" /><span
@@ -519,6 +560,7 @@
     <div id="reveal"></div>
     <div id="menu"></div>
     <div id="ask"></div>
+    <div id="sbfx" aria-live="polite"></div>
     <div id="toast"></div>
     <input type="file" id="dirinp" webkitdirectory hidden />
 
@@ -544,5 +586,6 @@
     <script src="table/ui/16-deck.js"></script>
     <script src="table/ui/17-arrange.js"></script>
     <script src="table/ui/18-main.js"></script>
+    <script src="table/ui/19-soundboard.js"></script>
   </body>
 </html>
