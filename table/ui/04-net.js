@@ -132,9 +132,14 @@ function hostData(c, d) {
       bcast({ t: "img", k: d.k, d: d.d }, c);
     }
   } else if (d.t === "need")
-    (d.ks || []).forEach((k) => {
-      const v = IMG.get(k);
-      if (v) c.send({ t: "img", k: k, d: v });
+    // table reprise : une image gardée n'est en mémoire que si elle a été affichée
+    (d.ks || []).forEach(async (k) => {
+      const v = IMG.get(k) || (await imgdb.get(k));
+      if (!v || c.dead) return;
+      putImg(k, v);
+      try {
+        c.send({ t: "img", k: k, d: v });
+      } catch (e) {}
     });
   else if (d.t === "cur") {
     // l'auteur est celui de la connexion, jamais celui annoncé dans le message

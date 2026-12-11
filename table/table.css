@@ -1388,6 +1388,33 @@ label.pipe {
   border-top: 1px solid var(--line);
   margin: 4px 0;
 }
+/* sous-menu : ouvert au survol ou d'un clic, à côté de son entrée (position posée par openSub) */
+#menu .subm {
+  display: none;
+  position: fixed;
+  z-index: 201;
+  min-width: 220px;
+  max-height: 92vh;
+  overflow: auto;
+  background: inherit;
+  border: inherit;
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 8px 30px #000;
+}
+#menu .smenu.open > .subm {
+  display: block;
+}
+#menu .smenu.open > .subt {
+  background: var(--blood);
+}
+#menu .subt kbd {
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font-size: 13px;
+  line-height: 1;
+}
 #menu .mh {
   padding: 3px 10px 1px;
   font-size: 10px;
@@ -1608,6 +1635,12 @@ textarea {
   text-align: center;
   margin-bottom: 14px;
   text-shadow: 0 2px 6px #000;
+}
+#reveal .more {
+  display: block;
+  text-align: center;
+  margin-top: 10px;
+  color: var(--gold);
 }
 #toast {
   position: fixed;
@@ -2867,8 +2900,16 @@ button.primary {
   transform: none;
   filter: none;
 }
-#menu button:hover {
+#menu button:hover,
+#menu .smenu.open > .subt {
   background: linear-gradient(90deg, #c9a45c33, transparent);
+}
+#menu .subm {
+  background: linear-gradient(#2a1f17, #17110d);
+  border: 1px solid var(--gold3);
+  box-shadow:
+    inset 0 0 0 1px #00000088,
+    0 12px 30px #000d;
 }
 #menu .mh {
   font-family: Cinzel, serif;

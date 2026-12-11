@@ -4303,3 +4303,190 @@ describe("premier joueur tiré au sort", () => {
     assert.equal(host.$(".tag.first"), null, "disparaît au tour 2");
   });
 });
+
+describe("cas limites", () => {
+  test("régression : l'hôte renvoie une image qu'il n'a plus qu'en IndexedDB (table reprise, propriétaire absent)", async () => {
+    const { t } = await seated();
+    const k = "p:zzimg",
+      d = "data:image/jpeg;base64,QUJD";
+    t.run(`imgdb.set(${JSON.stringify(k)}, ${JSON.stringify(d)})`);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(t.run(`IMG.has(${JSON.stringify(k)})`), false);
+    t.run(
+      `window.sent = []; hostData({ send: (m) => sent.push(m) }, { t: "need", ks: [${JSON.stringify(k)}] })`,
+    );
+    await waitFor(() => t.run("sent.length") === 1, {
+      msg: "image envoyée",
+    });
+    assert.deepEqual(t.run("sent[0]"), { t: "img", k: k, d: d });
+  });
+
+  test("régression : le menu du cimetière nomme la carte du dessus comme sur la table (nom du proxy)", async () => {
+    const { t } = await seated();
+    const j = cardsNamed(t, JUDITH)[0].id;
+    await t.act({
+      type: "move",
+      cid: j,
+      to: { pid: t.run("myId"), zone: "graveyard" },
+    });
+    t.rightClick(t.$(".board.me .pile.graveyard"));
+    assert.match(t.$("#menu").textContent, /Carte du dessus : Dame Papillon/);
+  });
+
+  test("régression : « Mélanger dedans » mélange tout le groupe déposé sur la bibliothèque", async () => {
+    const { t } = await seated();
+    const me = t.run("myId"),
+      ms = cardsNamed(t, "Mountain")
+        .slice(0, 2)
+        .map((c) => c.id);
+    for (const id of ms)
+      await t.act({
+        type: "move",
+        cid: id,
+        to: { pid: me, zone: "battlefield" },
+        x: 10,
+        y: 60,
+      });
+    await t.act({ type: "group", cids: ms });
+    t.run(
+      "window.acts = []; const act0 = act; act = (a) => { acts.push(a); act0(a); }",
+    );
+    t.run(`libDrop([${JSON.stringify(ms[1])}], 10, 10)`);
+    t.clickMenu("Mélanger dedans");
+    await t.painted();
+    const sh = t.run("acts.find((a) => a.type === 'shuffle')");
+    for (const id of ms) assert.ok(sh.order.includes(id), "mélangée : " + id);
+    assert.equal(new Set(sh.order).size, sh.order.length, "sans doublon");
+  });
+
+  test("révéler plus de 12 cartes : le nombre de cartes non montrées est indiqué", async () => {
+    const { t } = await seated();
+    const ids = myZone(t, "library").concat(myZone(t, "hand")).slice(0, 15);
+    assert.equal(ids.length, 15);
+    await t.act({ type: "reveal", cids: ids, what: "15 cartes" });
+    assert.equal(t.$$("#reveal .cell").length, 12);
+    assert.match(t.$("#reveal").textContent, /\+ 3 autres cartes/);
+  });
+});
+
+describe("menus allégés", () => {
+  /** entrées visibles sans ouvrir de sous-menu */
+  const top = (t) =>
+    t
+      .$$("#menu > button, #menu > .smenu > button")
+      .map((b) => b.firstChild.textContent);
+  test("carte du champ de bataille : marqueurs, force / endurance et commandant dans des sous-menus", async () => {
+    const { t } = await seated();
+    const j = cardsNamed(t, JUDITH)[0].id;
+    await t.act({
+      type: "move",
+      cid: j,
+      to: { pid: t.run("myId"), zone: "battlefield" },
+      x: 10,
+      y: 10,
+    });
+    t.rightClick(t.$(`.bf .card[data-cid="${j}"]`));
+    const m = top(t);
+    for (const l of ["Engager", "Marqueurs", "Force / endurance", "Commandant"])
+      assert.ok(m.includes(l), "visible : " + l + " — " + m.join(" | "));
+    for (const l of [
+      "-1/-1 : ajouter",
+      "+1/+1 jusqu'à la fin du tour",
+      "Taxe de commandant : +2 (actuelle : +0)",
+    ])
+      assert.ok(!m.includes(l), "rangé : " + l);
+    assert.ok(m.length <= 20, "au plus 20 entrées visibles : " + m.length);
+    // le sous-menu s'ouvre d'un clic (écran tactile) et ses entrées agissent
+    const sub = t
+      .$$("#menu .smenu")
+      .find((s) => /^Marqueurs/.test(s.textContent));
+    sub.querySelector(":scope > button").click();
+    assert.ok(sub.classList.contains("open"));
+    assert.equal(t.$("#menu").style.display, "block", "le menu reste ouvert");
+    t.clickMenu("-1/-1 : ajouter");
+    await t.painted();
+    assert.equal(t.run(`S.cards["${j}"].counters["-1/-1"]`), 1);
+    assert.equal(t.$("#menu").style.display, "none");
+  });
+
+  test("champ de bataille vide : les actions sur les créatures sont rangées dans deux sous-menus", async () => {
+    const { t } = await seated();
+    t.rightClick(t.$(`.bf[data-bf="${t.run("myId")}"]`));
+    const m = top(t);
+    assert.ok(m.includes("Mes créatures"), m.join(" | "));
+    assert.ok(m.includes("Créatures de la table"));
+    assert.ok(!m.includes("Mes jetons…"));
+    assert.ok(t.menu().includes("Mes jetons…"), "toujours accessible");
+  });
+});
+
+describe("début de tour automatique", () => {
+  async function ready() {
+    const { t } = await seated();
+    t.$("#bkeep").click();
+    await waitFor(() => t.run("me().kept"));
+    const me = t.run("myId"),
+      m = cardsNamed(t, "Mountain")[0].id;
+    await t.act({
+      type: "move",
+      cid: m,
+      to: { pid: me, zone: "battlefield" },
+      x: 10,
+      y: 60,
+    });
+    await t.act({ type: "tap", cids: [m] });
+    assert.equal(t.run(`S.cards["${m}"].tapped`), true);
+    return { t, m };
+  }
+  test("par défaut, au début de mon tour, mes permanents se dégagent sans pioche", async () => {
+    const { t, m } = await ready();
+    assert.equal(
+      t.$("#bautodraw").checked,
+      false,
+      "pioche désactivée par défaut",
+    );
+    const hand = myZone(t, "hand").length;
+    await t.act({ type: "turn" });
+    await waitFor(() => !t.run(`S.cards["${m}"].tapped`), { msg: "dégagé" });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(myZone(t, "hand").length, hand, "pas de pioche");
+  });
+
+  test("avec « Piocher », je pioche aussi", async () => {
+    const { t, m } = await ready();
+    t.$("#bautodraw").click();
+    assert.equal(t.run("store('cmdtable-autodraw')"), true);
+    const hand = myZone(t, "hand").length;
+    await t.act({ type: "turn" });
+    await waitFor(() => myZone(t, "hand").length === hand + 1, {
+      msg: "pioche",
+    });
+    assert.equal(t.run(`S.cards["${m}"].tapped`), false);
+  });
+
+  test("réglages décochés, ou tour donné à la main : rien d'automatique", async () => {
+    const { t, m } = await ready();
+    assert.equal(t.$("#bauto").checked, true, "activé par défaut");
+    t.$("#bauto").click();
+    assert.equal(t.run("store('cmdtable-auto')"), false);
+    const hand = myZone(t, "hand").length;
+    await t.act({ type: "turn" });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(myZone(t, "hand").length, hand);
+    assert.equal(t.run(`S.cards["${m}"].tapped`), true);
+    // réactivé : « C'est mon tour » (correction d'un oubli) ne repioche pas
+    t.$("#bauto").click();
+    t.$("#bautodraw").click();
+    await t.act({ type: "turn", pid: t.run("myId") });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(myZone(t, "hand").length, hand);
+  });
+
+  test("pas pendant le choix de la main de départ", async () => {
+    const { t } = await seated();
+    const hand = myZone(t, "hand").length;
+    await t.act({ type: "turn" });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(myZone(t, "hand").length, hand);
+  });
+});

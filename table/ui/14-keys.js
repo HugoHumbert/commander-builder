@@ -66,23 +66,16 @@ document.addEventListener("keydown", (e) => {
       .filter((id) => S.cards[id].img2)
       .forEach((id) => act({ type: "transform", cid: id }));
   // + / − : loyauté d'un planeswalker, marqueurs +1/+1 et -1/-1 sinon
-  else if ((k === "+" || k === "=") && onBf.length)
-    onBf.forEach((id) =>
-      act(
-        Core.isPw(S.cards[id])
-          ? { type: "counter", cid: id, k: Core.LOY, d: 1 }
-          : { type: "counter", cid: id, k: "+1/+1", d: 1 },
-      ),
-    );
-  else if (k === "-" && onBf.length)
-    onBf.forEach((id) =>
-      act(
-        Core.isPw(S.cards[id])
-          ? { type: "counter", cid: id, k: Core.LOY, d: -1 }
-          : { type: "counter", cid: id, k: "-1/-1", d: 1 },
-      ),
-    );
-  else if (ids.length && "gehb".indexOf(k) >= 0 && k.length === 1) {
+  else if ((k === "+" || k === "=" || k === "-") && onBf.length) {
+    // une action pour les planeswalkers, une pour les autres cartes
+    const up = k !== "-",
+      pw = onBf.filter((id) => Core.isPw(S.cards[id])),
+      rest = onBf.filter((id) => !Core.isPw(S.cards[id]));
+    if (pw.length)
+      act({ type: "counter", cids: pw, k: Core.LOY, d: up ? 1 : -1 });
+    if (rest.length)
+      act({ type: "counter", cids: rest, k: up ? "+1/+1" : "-1/-1", d: 1 });
+  } else if (ids.length && "gehb".indexOf(k) >= 0 && k.length === 1) {
     const zone = { g: "graveyard", e: "exile", h: "hand", b: "library" }[k],
       go = ids.filter(
         (id) => S.cards[id].zone !== zone && S.cards[id].zone !== "library",

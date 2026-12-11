@@ -187,22 +187,33 @@ function setBg(e, url) {
          format carte (63 × 88, comme les scans Scryfall 488 × 680). On la repère à ses
          proportions, une fois chargée, et on lui met la classe .px (rognée si réglage actif). */
 const isBleed = (w, h) => w > 0 && h > 0 && w / h > 0.726;
-const BLEED = new Map();
+const BLEED = new Map(),
+  // image en cours de mesure → éléments qui l'attendent : une seule mesure par image,
+  // alors que chaque rendu reconstruit les cartes
+  BLEED_WAIT = new Map();
 function markBleed(e, url) {
   e._bg = url;
   const known = BLEED.get(url);
   if (known !== undefined) return e.classList.toggle("px", known);
   e.classList.remove("px");
   if (typeof Image === "undefined") return;
+  const wait = BLEED_WAIT.get(url);
+  if (wait) return wait.push(e);
+  BLEED_WAIT.set(url, [e]);
   const im = new Image();
   im.onload = () => {
-    const b = isBleed(im.naturalWidth, im.naturalHeight);
+    const b = isBleed(im.naturalWidth, im.naturalHeight),
+      els = BLEED_WAIT.get(url) || [];
     BLEED.set(url, b);
-    if (e._bg === url) e.classList.toggle("px", b);
-    if (b)
-      $$(".card, #preview, .th").forEach((x) => {
-        if (x._bg === url) x.classList.add("px");
-      });
+    BLEED_WAIT.delete(url);
+    els.forEach((x) => {
+      if (x._bg === url) x.classList.toggle("px", b);
+    });
+  };
+  // image introuvable : pas de nouvel essai à chaque rendu
+  im.onerror = () => {
+    BLEED.set(url, false);
+    BLEED_WAIT.delete(url);
   };
   im.src = url;
 }

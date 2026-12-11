@@ -132,12 +132,9 @@ function libDrop(ids, x, y) {
       [
         "Mélanger dedans",
         () => {
+          const order = libOrder(ids);
           moveTo(ids, "library", "top");
-          act({
-            type: "shuffle",
-            pid: myId,
-            order: shuffled(me().zones.library.concat(ids)),
-          });
+          act({ type: "shuffle", pid: myId, order: order });
         },
       ],
     ],

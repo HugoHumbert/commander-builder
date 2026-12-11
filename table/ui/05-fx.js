@@ -10,6 +10,43 @@ function setPipe(on) {
   pipeOn = !!on;
   store("cmdtable-pipe", pipeOn || null);
 }
+/* Début de tour automatique : quand mon tour commence par « tour suivant », je dégage
+   mes permanents (#bauto, activé par défaut) et je pioche (#bautodraw, désactivé par
+   défaut : il peut se passer des choses pendant l'entretien). Pas pour un tour donné à
+   la main (« C'est mon tour » corrige souvent un oubli), ni pendant le choix de la main
+   de départ. Différé : chez l'hôte, ces actions partiraient sinon avant celle du tour. */
+let autoTurn = store("cmdtable-auto") !== false,
+  autoDraw = store("cmdtable-autodraw") === true;
+function setAuto(on) {
+  autoTurn = !!on;
+  store("cmdtable-auto", autoTurn);
+}
+function setAutoDraw(on) {
+  autoDraw = !!on;
+  store("cmdtable-autodraw", autoDraw);
+}
+function turnStart(a) {
+  const m = me();
+  if (
+    !(autoTurn || autoDraw) ||
+    a.pid ||
+    a.first ||
+    !m ||
+    m.out ||
+    m.kept === false
+  )
+    return;
+  if (S.turn !== myId) return;
+  setTimeout(() => {
+    if (S.turn !== myId || !me()) return;
+    if (
+      autoTurn &&
+      me().zones.battlefield.some((id) => (S.cards[id] || {}).tapped)
+    )
+      act({ type: "untapAll", pid: myId });
+    if (autoDraw) act({ type: "draw", pid: myId, n: 1 });
+  }, 0);
+}
 function fx(a) {
   const st0 = cbStep;
   cbStep = S.combat ? S.combat.step : null;
@@ -79,6 +116,7 @@ function fx(a) {
       sfx(S.turn && S.turn === myId ? "myturn" : "turn");
       if (S.turn)
         banner(S.turn === myId ? "À toi de jouer" : "Tour de " + pname(S.turn));
+      turnStart(a);
       break;
     case "concede":
       // victoire en mode Étoile : ce forfait élimine le second ennemi d'un joueur
@@ -331,6 +369,15 @@ function showReveal(a) {
             ),
           ),
       ),
+      cs.length > 12
+        ? h(
+            "small",
+            { class: "more" },
+            "+ " +
+              Core.pl(cs.length - 12, "autre carte", "autres cartes") +
+              " (voir le journal)",
+          )
+        : null,
     ),
   );
   r.style.display = "grid";

@@ -297,12 +297,9 @@ function openCardMenu(c, x, y, view) {
             clearSel();
           },
         ],
+        "-",
       ]
-        .concat(
-          bulkItems(group, " — " + group.length + " cartes"),
-          typeItems(group),
-          ["-"],
-        )
+        .concat(loyItems(group), subItems(group), ["-"])
         .concat([
           ["Vers la main", () => moveTo(group, "hand"), "H"],
           ["Vers le cimetière", () => moveTo(group, "graveyard"), "G"],
@@ -346,7 +343,7 @@ function openCardMenu(c, x, y, view) {
   ];
   const cmdItems = !c.cmd
     ? []
-    : [{ h: "Commandant" }].concat(
+    : [].concat(
         c.zone === "battlefield"
           ? others.map((id) => [
               "Infliger 1 blessure de commandant à " + pname(id),
@@ -399,7 +396,25 @@ function openCardMenu(c, x, y, view) {
         ],
       );
   let items;
-  const gIds = Core.grpMembers(S, c).map((x) => x.id);
+  const gIds = Core.grpMembers(S, c).map((x) => x.id),
+    giveItems = () =>
+      others.map((id) => [
+        (others.length > 1 ? "À " : "Donner le contrôle à ") + pname(id),
+        () =>
+          gIds.length > 1
+            ? act({
+                type: "moveMany",
+                cids: gIds,
+                to: { pid: id, zone: "battlefield" },
+              })
+            : act({
+                type: "move",
+                cid: c.id,
+                to: { pid: id, zone: "battlefield" },
+                x: 40,
+                y: 30,
+              }),
+      ]);
   if (c.zone === "battlefield") {
     items = [
       [
@@ -410,12 +425,7 @@ function openCardMenu(c, x, y, view) {
       ["Pointer cette carte", () => act({ type: "ping", cid: c.id }), "P"],
       "-",
     ]
-      .concat(
-        bulkItems([c.id]),
-        typeItems([c.id]),
-        copyItems(c),
-        specialItems(c),
-      )
+      .concat(loyItems([c.id]), subItems([c.id], c), specialItems(c))
       .concat([
         "-",
         [
@@ -445,27 +455,12 @@ function openCardMenu(c, x, y, view) {
         "-",
       ])
       .concat(
-        cmdItems,
-        [{ h: "Déplacer" }],
+        c.cmd ? [{ sub: "Commandant", items: cmdItems }, "-"] : [],
         moves,
         others.length ? ["-"] : [],
-        others.map((id) => [
-          "Donner le contrôle à " + pname(id),
-          () =>
-            gIds.length > 1
-              ? act({
-                  type: "moveMany",
-                  cids: gIds,
-                  to: { pid: id, zone: "battlefield" },
-                })
-              : act({
-                  type: "move",
-                  cid: c.id,
-                  to: { pid: id, zone: "battlefield" },
-                  x: 40,
-                  y: 30,
-                }),
-        ]),
+        others.length > 1
+          ? [{ sub: "Donner le contrôle", items: giveItems() }]
+          : giveItems(),
       );
     items = grpItems(c, gIds).concat(items);
   } else if (c.zone === "hand") {
@@ -523,11 +518,18 @@ function openCardMenu(c, x, y, view) {
           ]
         : null,
       "-",
-    ].concat(cmdItems, moves);
+    ].concat(c.cmd ? [{ sub: "Commandant", items: cmdItems }, "-"] : [], moves);
   }
   showMenu(items, x, y);
 }
-const libOrder = () => shuffled(me().zones.library);
+// ordre mélangé de ma bibliothèque, avec les cartes qui y entrent (groupes compris ;
+// chez l'hôte, elles y sont déjà : pas de doublon)
+const libOrder = (ids) =>
+  shuffled(
+    Array.from(
+      new Set(me().zones.library.concat(ids ? Core.expandGrp(S, ids) : [])),
+    ),
+  );
 // Découvrir N : on exile du dessus jusqu'à un non-terrain de valeur de mana ≤ N.
 function discover(n) {
   const m = me();
@@ -896,7 +898,7 @@ function openPileMenu(pid, zone, x, y) {
       other = zone === "graveyard" ? "exile" : "graveyard";
     items.push(
       "-",
-      { h: "Carte du dessus : " + top.name },
+      { h: "Carte du dessus : " + Core.cardName(top) },
       ["Vers la main", () => moveTo([top.id], "hand")],
       ["Sur le champ de bataille", () => playCard(top)],
       [
@@ -913,7 +915,7 @@ function openPileMenu(pid, zone, x, y) {
             pid: myId,
             from: zone,
             to: "library",
-            order: shuffled(me().zones.library.concat(ids)),
+            order: libOrder(ids),
           }),
       ],
       [
@@ -1087,10 +1089,12 @@ function ctx(t, x, y) {
             render();
           },
         ],
-        { h: "Modifier mes créatures" },
-        ...massItems(myCreatures(), "mes", x, y),
-        { h: "Modifier les créatures de la table" },
-        ...massItems(allCreatures(), "toutes", x, y),
+        "-",
+        { sub: "Mes créatures", items: massItems(myCreatures(), "mes", x, y) },
+        {
+          sub: "Créatures de la table",
+          items: massItems(allCreatures(), "toutes", x, y),
+        },
       ],
       x,
       y,

@@ -6,17 +6,51 @@
 function closeMenu() {
   $("#menu").style.display = "none";
 }
-// items : [libellé, action, raccourci] | '-' | { h: titre } | null
-function showMenu(items, x, y) {
-  const m = $("#menu");
-  m.replaceChildren();
-  hidePreview();
+// items : [libellé, action, raccourci] | '-' | { h: titre } | { sub: libellé, items } | null
+// Un sous-menu s'ouvre au survol (ou d'un clic, au doigt) à côté de son entrée ; ses
+// entrées sont dans le DOM du menu, fermées par défaut.
+function menuEls(items) {
+  const out = [];
   items.forEach((it) => {
     if (!it) return;
-    if (it === "-") m.append(h("hr"));
-    else if (it.h) m.append(h("div", { class: "mh" }, it.h));
-    else
-      m.append(
+    if (it === "-") {
+      // pas de séparateur en tête ni deux de suite
+      if (out.length && out[out.length - 1].tagName !== "HR") out.push(h("hr"));
+    } else if (it.h) out.push(h("div", { class: "mh" }, it.h));
+    else if (it.sub) {
+      const kids = menuEls(it.items || []);
+      if (
+        !kids.some(
+          (k) => k.tagName === "BUTTON" || k.classList.contains("smenu"),
+        )
+      )
+        return;
+      const box = h("div", { class: "subm" }, kids),
+        s = h(
+          "div",
+          {
+            class: "smenu",
+            onmouseenter: () => openSub(s),
+            onmouseleave: () => s.classList.remove("open"),
+          },
+          h(
+            "button",
+            {
+              class: "subt",
+              "aria-haspopup": "true",
+              onclick: () =>
+                s.classList.contains("open")
+                  ? s.classList.remove("open")
+                  : openSub(s),
+            },
+            h("span", {}, it.sub),
+            h("kbd", {}, "▸"),
+          ),
+          box,
+        );
+      out.push(s);
+    } else
+      out.push(
         h(
           "button",
           {
@@ -30,6 +64,31 @@ function showMenu(items, x, y) {
         ),
       );
   });
+  while (out.length && out[out.length - 1].tagName === "HR") out.pop();
+  return out;
+}
+// sous-menu à droite de son entrée, à gauche s'il n'y a pas la place
+function openSub(s) {
+  const p = s.parentNode;
+  Array.from(p.children).forEach((x) => {
+    if (x !== s) x.classList && x.classList.remove("open");
+  });
+  s.classList.add("open");
+  const box = s.querySelector(":scope > .subm"),
+    r = s.getBoundingClientRect();
+  box.style.left = box.style.top = "0px";
+  const w = box.offsetWidth,
+    hh = box.offsetHeight;
+  box.style.left =
+    (r.right + w + 4 <= innerWidth
+      ? r.right - 2
+      : Math.max(4, r.left - w + 2)) + "px";
+  box.style.top = Math.max(4, Math.min(r.top - 4, innerHeight - hh - 6)) + "px";
+}
+function showMenu(items, x, y) {
+  const m = $("#menu");
+  hidePreview();
+  m.replaceChildren(...menuEls(items));
   if (!m.children.length) return;
   m.style.display = "block";
   m.style.left =
@@ -168,22 +227,32 @@ function bonusTxt(c) {
 // Marqueurs et bonus de force / endurance, pour une carte ou plusieurs à la fois.
 function bulkItems(ids, label) {
   label = label || "";
+  return [{ h: "Marqueurs" + label }]
+    .concat(loyItems(ids), ctrItems(ids))
+    .concat([{ h: "Force / endurance" + label }], ptItems(ids));
+}
+// planeswalkers : la loyauté d'abord, et les touches + / − la changent
+function loyItems(ids) {
+  const one = ids.length === 1,
+    cs = ids.map((id) => S.cards[id]).filter(Boolean),
+    ct = (k, d) => () => act({ type: "counter", cids: ids, k: k, d: d });
+  if (!cs.length || !cs.every(Core.isPw)) return [];
+  const loy = one ? (cs[0].counters || {})[Core.LOY] || 0 : null;
+  return [
+    [
+      "Loyauté +1" + (loy != null ? " (" + loy + ")" : ""),
+      ct(Core.LOY, 1),
+      one ? "+" : null,
+    ],
+    ["Loyauté −1", ct(Core.LOY, -1), one ? "−" : null],
+  ];
+}
+function ctrItems(ids) {
   const one = ids.length === 1,
     cs = ids.map((id) => S.cards[id]).filter(Boolean),
     ct = (k, d) => () => act({ type: "counter", cids: ids, k: k, d: d }),
-    // planeswalkers : la loyauté d'abord, et les touches + / − la changent
-    pw = cs.length && cs.every(Core.isPw),
-    loy = one && pw ? (cs[0].counters || {})[Core.LOY] || 0 : null;
+    pw = cs.length && cs.every(Core.isPw);
   return [
-    { h: "Marqueurs" + label },
-    pw
-      ? [
-          "Loyauté +1" + (loy != null ? " (" + loy + ")" : ""),
-          ct(Core.LOY, 1),
-          one ? "+" : null,
-        ]
-      : null,
-    pw ? ["Loyauté −1", ct(Core.LOY, -1), one ? "−" : null] : null,
     pw
       ? [
           "Loyauté : activer une capacité…",
@@ -215,7 +284,12 @@ function bulkItems(ids, label) {
         if (n) act({ type: "counter", cids: ids, k: k, d: n });
       },
     ],
-    { h: "Force / endurance" + label },
+  ];
+}
+function ptItems(ids) {
+  const one = ids.length === 1,
+    cs = ids.map((id) => S.cards[id]).filter(Boolean);
+  return [
     [
       "+1/+1 jusqu'à la fin du tour",
       () => act({ type: "pt", cids: ids, p: 1, t: 1, eot: true }),
@@ -242,6 +316,19 @@ function bulkItems(ids, label) {
           () => act({ type: "pt", cids: ids, reset: true }),
         ]
       : null,
+  ];
+}
+// Sous-menus d'une carte ou d'une sélection : marqueurs, force / endurance, type (et copie)
+function subItems(ids, c) {
+  const ty = typeItems(ids),
+    cp = c ? copyItems(c) : [];
+  return [
+    { sub: "Marqueurs", items: ctrItems(ids) },
+    { sub: "Force / endurance", items: ptItems(ids) },
+    {
+      sub: cp.length ? (ty.length ? "Type et copie" : "Copie") : "Type",
+      items: cp.length ? ty.concat(cp) : ty.slice(1),
+    },
   ];
 }
 // Devenir une créature (artefact, enchantement, terrain animé…) ou cesser d'en être une.

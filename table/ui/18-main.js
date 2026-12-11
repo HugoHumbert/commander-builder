@@ -153,6 +153,10 @@ $("#blayout").onchange = (e) => {
   render();
 };
 $("#btrim").onchange = (e) => setTrim(e.target.checked);
+$("#bauto").checked = autoTurn;
+$("#bauto").onchange = (e) => setAuto(e.target.checked);
+$("#bautodraw").checked = autoDraw;
+$("#bautodraw").onchange = (e) => setAutoDraw(e.target.checked);
 $("#bsound").onchange = (e) => {
   muted = !e.target.checked;
   store("cmdtable-muted", muted);
