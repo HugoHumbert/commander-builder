@@ -30,8 +30,8 @@ function menuEls(items) {
           "div",
           {
             class: "smenu",
-            onmouseenter: () => openSub(s),
-            onmouseleave: () => s.classList.remove("open"),
+            onmouseenter: () => subEnter(s),
+            onmouseleave: () => subLeave(s),
           },
           h(
             "button",
@@ -67,11 +67,32 @@ function menuEls(items) {
   while (out.length && out[out.length - 1].tagName === "HR") out.pop();
   return out;
 }
+/* Survol des sous-menus avec un délai (SUB_MS) : la souris qui file en diagonale vers
+   un sous-menu ouvert passe sur les titres voisins sans le fermer ni ouvrir le leur. */
+const SUB_MS = 250;
+function subEnter(s) {
+  clearTimeout(s._close);
+  clearTimeout(s._open);
+  if (s.classList.contains("open")) return;
+  const busy = Array.from(s.parentNode.children).some(
+    (x) => x !== s && x.classList && x.classList.contains("open"),
+  );
+  if (busy) s._open = setTimeout(() => openSub(s), SUB_MS);
+  else openSub(s);
+}
+function subLeave(s) {
+  clearTimeout(s._open);
+  s._close = setTimeout(() => s.classList.remove("open"), SUB_MS);
+}
 // sous-menu à droite de son entrée, à gauche s'il n'y a pas la place
 function openSub(s) {
   const p = s.parentNode;
+  clearTimeout(s._close);
   Array.from(p.children).forEach((x) => {
-    if (x !== s) x.classList && x.classList.remove("open");
+    if (x !== s && x.classList) {
+      clearTimeout(x._open);
+      x.classList.remove("open");
+    }
   });
   s.classList.add("open");
   const box = s.querySelector(":scope > .subm"),
@@ -228,7 +249,7 @@ function bonusTxt(c) {
 function bulkItems(ids, label) {
   label = label || "";
   return [{ h: "Marqueurs" + label }]
-    .concat(loyItems(ids), ctrItems(ids))
+    .concat(loyItems(ids), ctrItems(ids, true))
     .concat([{ h: "Force / endurance" + label }], ptItems(ids));
 }
 // planeswalkers : la loyauté d'abord, et les touches + / − la changent
@@ -247,7 +268,20 @@ function loyItems(ids) {
     ["Loyauté −1", ct(Core.LOY, -1), one ? "−" : null],
   ];
 }
-function ctrItems(ids) {
+// Marqueurs courants, ajoutés d'un clic (clé = nom affiché sur la carte ; « charge »
+// est aussi celui des vaisseaux à stationner).
+const COMMON_CTRS = [
+  "charge",
+  "histoire",
+  "temps",
+  "bouclier",
+  "étourdissement",
+  "quête",
+  "huile",
+  "défense",
+];
+// few : sans les marqueurs courants (menu à plat de massMenu)
+function ctrItems(ids, few) {
   const one = ids.length === 1,
     cs = ids.map((id) => S.cards[id]).filter(Boolean),
     ct = (k, d) => () => act({ type: "counter", cids: ids, k: k, d: d }),
@@ -269,22 +303,27 @@ function ctrItems(ids) {
       : null,
     ["+1/+1 : ajouter", ct("+1/+1", 1), one && !pw ? "+" : null],
     ["-1/-1 : ajouter", ct("-1/-1", 1), one && !pw ? "−" : null],
+    few ? null : { h: "Ajouter un marqueur" },
+  ].concat(
+    (few ? [] : COMMON_CTRS).map((k) => [
+      k[0].toUpperCase() + k.slice(1),
+      ct(k, 1),
+    ]),
     [
-      "Autre marqueur…",
-      async () => {
-        const k = await askBox(
-          "Nom du marqueur (ex. loyauté, charge, étourdissement)",
-          "loyauté",
-        );
-        if (!k) return;
-        const n = parseInt(
-          await askBox("Quantité à ajouter (négatif pour retirer)", "1"),
-          10,
-        );
-        if (n) act({ type: "counter", cids: ids, k: k, d: n });
-      },
+      [
+        "Autre marqueur…",
+        async () => {
+          const k = await askBox("Nom du marqueur (ex. vol, rage, sort)", "");
+          if (!k) return;
+          const n = parseInt(
+            await askBox("Quantité à ajouter (négatif pour retirer)", "1"),
+            10,
+          );
+          if (n) act({ type: "counter", cids: ids, k: k, d: n });
+        },
+      ],
     ],
-  ];
+  );
 }
 function ptItems(ids) {
   const one = ids.length === 1,

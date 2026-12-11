@@ -641,6 +641,33 @@ function revealTop(n) {
   });
   openViewer({ pid: myId, zone: "library", n: ids.length, rev: true });
 }
+// Regarder les n cartes du dessus (fenêtre de cartes, note au journal).
+function lookTop(n) {
+  n = Math.min(n, me().zones.library.length);
+  if (!n) return;
+  act({
+    type: "note",
+    text:
+      myName +
+      (n > 1 ? " regarde les " + n + " cartes" : " regarde la carte") +
+      " du dessus de sa bibliothèque.",
+  });
+  openViewer({ pid: myId, zone: "library", n: n });
+}
+// Entrées 1 à 5 cartes, puis X (demandé), pour regarder ou révéler le dessus.
+function topNItems(fn, verb) {
+  return [1, 2, 3, 4, 5]
+    .map((n) => [Core.pl(n, "carte", "cartes"), () => fn(n)])
+    .concat([
+      [
+        "X cartes…",
+        async () => {
+          const n = await askN("Combien de cartes " + verb + " ?", 6);
+          if (n) fn(n);
+        },
+      ],
+    ]);
+}
 function openLibMenu(x, y) {
   const m = me();
   if (!m) return;
@@ -669,47 +696,8 @@ function openLibMenu(x, y) {
       ["Chercher un terrain de base…", search("basic", "un terrain de base")],
       "-",
       { h: "Dessus de la bibliothèque" },
-      [
-        "Regarder la carte du dessus",
-        () => {
-          if (!top()) return;
-          act({
-            type: "note",
-            text: myName + " regarde la carte du dessus de sa bibliothèque.",
-          });
-          openViewer({ pid: myId, zone: "library", n: 1 });
-        },
-      ],
-      [
-        "Regarder les X cartes du dessus…",
-        async () => {
-          const n = await askN("Combien de cartes regarder ?", 3);
-          if (n) {
-            act({
-              type: "note",
-              text:
-                myName +
-                " regarde les " +
-                n +
-                " cartes du dessus de sa bibliothèque.",
-            });
-            openViewer({ pid: myId, zone: "library", n: n });
-          }
-        },
-      ],
-      [
-        "Révéler la carte du dessus",
-        () => {
-          if (top()) revealTop(1);
-        },
-      ],
-      [
-        "Révéler les X cartes du dessus…",
-        async () => {
-          const n = await askN("Combien de cartes révéler ?", 3);
-          if (n) revealTop(n);
-        },
-      ],
+      { sub: "Regarder le dessus", items: topNItems(lookTop, "regarder") },
+      { sub: "Révéler le dessus", items: topNItems(revealTop, "révéler") },
       [
         "Jouer la carte du dessus",
         () => {

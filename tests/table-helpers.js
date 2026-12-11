@@ -209,10 +209,18 @@ async function openTable({ hub, editor, local, idb, setup, query = "" } = {}) {
       await t.painted();
     },
     menu: () => $$("#menu button").map((b) => b.firstChild.textContent),
-    clickMenu(label) {
-      const b = $$("#menu button").find((x) =>
-        x.firstChild.textContent.startsWith(label),
-      );
+    // sub : libellé d'un sous-menu, pour une entrée dont le libellé s'y répète
+    clickMenu(label, sub) {
+      const scope = sub
+        ? $$("#menu .smenu").find(
+            (s) => s.querySelector(".subt span").textContent === sub,
+          )
+        : null;
+      if (sub && !scope) throw new Error("sous-menu absent : " + sub);
+      const all = scope
+        ? Array.from(scope.querySelectorAll(".subm button"))
+        : $$("#menu button");
+      const b = all.find((x) => x.firstChild.textContent.startsWith(label));
       if (!b) throw new Error("entrée de menu absente : " + label);
       b.click();
     },

@@ -2126,7 +2126,6 @@ describe("menus du clic droit", () => {
       "Chercher une carte…",
       "Chercher un terrain…",
       "Chercher un terrain de base…",
-      "Regarder les X cartes du dessus…",
       "Meuler X cartes…",
       "Mélanger",
       "Mulligan",
@@ -2155,7 +2154,27 @@ describe("menus du clic droit", () => {
     const { t } = await seated();
     const lib = myZone(t, "library");
     t.rightClick(t.$(".board.me .pile.library .card"));
-    t.clickMenu("Regarder la carte du dessus");
+    const subs = t.$$("#menu .subt span").map((e) => e.textContent);
+    assert.ok(subs.includes("Regarder le dessus"), subs.join(" | "));
+    assert.ok(subs.includes("Révéler le dessus"));
+    for (const sub of ["Regarder le dessus", "Révéler le dessus"]) {
+      const items = t
+        .$$("#menu .smenu")
+        .find((s) => s.querySelector(".subt span").textContent === sub)
+        .querySelectorAll(".subm button");
+      assert.deepEqual(
+        Array.from(items).map((b) => b.firstChild.textContent),
+        [
+          "1 carte",
+          "2 cartes",
+          "3 cartes",
+          "4 cartes",
+          "5 cartes",
+          "X cartes…",
+        ],
+      );
+    }
+    t.clickMenu("1 carte", "Regarder le dessus");
     await t.painted();
     assert.deepEqual(
       t.$$("#vgrid .cell .card").map((e) => e.dataset.cid),
@@ -2167,9 +2186,7 @@ describe("menus du clic droit", () => {
     );
     t.run("closeModal()");
     t.rightClick(t.$(".board.me .pile.library .card"));
-    t.clickMenu("Révéler les X cartes du dessus…");
-    t.$("#ask input").value = "3";
-    t.$("#askok").click();
+    t.clickMenu("3 cartes", "Révéler le dessus");
     await new Promise((r) => setTimeout(r, 15));
     await t.painted();
     // régression : celui qui révèle peut agir dessus, comme quand il regarde
@@ -2193,11 +2210,24 @@ describe("menus du clic droit", () => {
     // la carte du dessus révélée seule : pareil
     t.run("closeModal()");
     t.rightClick(t.$(".board.me .pile.library .card"));
-    t.clickMenu("Révéler la carte du dessus");
+    t.clickMenu("1 carte", "Révéler le dessus");
     await new Promise((r) => setTimeout(r, 15));
     await t.painted();
     assert.ok(t.$("#modal #vbar"));
     assert.match(t.$("#modal").textContent, /1 du dessus, révélée/);
+    // X cartes : on demande le nombre
+    t.run("closeModal()");
+    t.rightClick(t.$(".board.me .pile.library .card"));
+    t.clickMenu("X cartes…", "Regarder le dessus");
+    t.$("#ask input").value = "7";
+    t.$("#askok").click();
+    await new Promise((r) => setTimeout(r, 15));
+    await t.painted();
+    assert.equal(t.$$("#vgrid .cell .card").length, 7);
+    assert.match(
+      t.run("S.log[S.log.length - 1].m"),
+      /regarde les 7 cartes du dessus de sa bibliothèque\./,
+    );
   });
 
   test("régression : X cartes du dessus, une carte mise dessous quitte la fenêtre ; la fenêtre se ferme quand tout est traité", async () => {
@@ -2484,6 +2514,40 @@ describe("menus du clic droit", () => {
     assert.equal(
       t.$(`.bf .card[data-cid="${id}"] .ctrs span`).textContent,
       "+1/+1 ×1",
+    );
+  });
+
+  test("marqueurs courants en un clic dans le sous-menu Marqueurs", async () => {
+    const { t } = await seated();
+    const id = myZone(t, "hand")[0];
+    await t.act({
+      type: "move",
+      cid: id,
+      to: { pid: t.run("myId"), zone: "battlefield" },
+      x: 10,
+      y: 10,
+    });
+    t.rightClick(t.$(`.bf .card[data-cid="${id}"]`));
+    const sub = t
+      .$$("#menu .smenu")
+      .find((s) => s.querySelector(".subt span").textContent === "Marqueurs");
+    const labels = Array.from(sub.querySelectorAll(".subm button")).map(
+      (b) => b.firstChild.textContent,
+    );
+    for (const l of [
+      "Charge",
+      "Histoire",
+      "Bouclier",
+      "Étourdissement",
+      "Temps",
+    ])
+      assert.ok(labels.includes(l), "marqueur : " + l + " / " + labels);
+    t.clickMenu("Charge", "Marqueurs");
+    await t.painted();
+    assert.equal(t.run(`S.cards["${id}"].counters.charge`), 1);
+    assert.equal(
+      t.$(`.bf .card[data-cid="${id}"] .ctrs span`).textContent,
+      "charge ×1",
     );
   });
 
@@ -4407,6 +4471,43 @@ describe("menus allégés", () => {
     await t.painted();
     assert.equal(t.run(`S.cards["${j}"].counters["-1/-1"]`), 1);
     assert.equal(t.$("#menu").style.display, "none");
+  });
+
+  test("régression : passer en diagonale sur un titre voisin ne ferme pas le sous-menu ouvert", async () => {
+    const { t } = await seated();
+    const j = cardsNamed(t, JUDITH)[0].id;
+    await t.act({
+      type: "move",
+      cid: j,
+      to: { pid: t.run("myId"), zone: "battlefield" },
+      x: 10,
+      y: 10,
+    });
+    t.rightClick(t.$(`.bf .card[data-cid="${j}"]`));
+    const sm = (l) =>
+      t
+        .$$("#menu .smenu")
+        .find((s) => s.querySelector(".subt span").textContent === l);
+    const ev = (el, type) => el.dispatchEvent(new t.window.MouseEvent(type));
+    const ctr = sm("Marqueurs"),
+      pt = sm("Force / endurance");
+    ev(ctr, "mouseenter");
+    assert.ok(ctr.classList.contains("open"));
+    // la souris file vers le sous-menu en passant sur « Force / endurance »
+    ev(ctr, "mouseleave");
+    ev(pt, "mouseenter");
+    assert.ok(ctr.classList.contains("open"), "toujours ouvert au passage");
+    ev(pt, "mouseleave");
+    ev(ctr, "mouseenter"); // arrivée dans le sous-menu
+    await new Promise((r) => setTimeout(r, 450));
+    assert.ok(ctr.classList.contains("open"), "resté ouvert");
+    assert.ok(!pt.classList.contains("open"), "le voisin ne s'est pas ouvert");
+    // en restant sur le voisin, il finit par s'ouvrir à la place
+    ev(ctr, "mouseleave");
+    ev(pt, "mouseenter");
+    await new Promise((r) => setTimeout(r, 450));
+    assert.ok(pt.classList.contains("open"));
+    assert.ok(!ctr.classList.contains("open"));
   });
 
   test("champ de bataille vide : les actions sur les créatures sont rangées dans deux sous-menus", async () => {
