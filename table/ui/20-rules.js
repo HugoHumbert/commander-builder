@@ -8,7 +8,7 @@
    Vues : sommaire, chapitre (702), groupe (702.19 et ses sous-règles), glossaire, recherche. */
 let RDB = null,
   rulesWait = null,
-  rTab = "rules",
+  rTab = "ai", // onglet par défaut
   rView = null, // vue affichée hors recherche
   rSearchT = 0;
 function loadRules() {
@@ -47,6 +47,12 @@ function setRules(open, tab) {
   if (!open) return rPopClose();
   b.classList.remove("news");
   rulesTab(tab || rTab);
+  // l'assistant a besoin des règles pour vérifier les numéros cités
+  if (!RDB)
+    loadRules().then(
+      () => aiPaint(),
+      () => {},
+    );
 }
 function rulesTab(t) {
   rTab = t;

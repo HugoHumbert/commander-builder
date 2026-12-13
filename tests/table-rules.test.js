@@ -104,6 +104,10 @@ describe("panneau des règles", () => {
     await t.host();
     t.$("#brules").click();
     assert.equal(t.$("#rulesp").hidden, false);
+    // l'assistant est l'onglet par défaut
+    assert.equal(t.$("#rpai").hidden, false);
+    assert.equal(t.$("#rprules").hidden, true);
+    t.$('[data-rtab="rules"]').click();
     await waitFor(() => t.$$("#rview .rch").length > 100, { msg: "sommaire" });
     t.$$("#rview .rch")
       .find((b) => b.textContent === "702. Keyword Abilities")
@@ -201,7 +205,7 @@ describe("assistant de règles", () => {
     assert.equal(b.$("#aisend").disabled, false);
     // autocomplétion : le nom de proxy propose la carte, le vrai nom est inséré
     const ta = b.$("#aiq");
-    ta.value = "Est-ce que [[Dame";
+    ta.value = "Est-ce que @Dame";
     ta.setSelectionRange(ta.value.length, ta.value.length);
     ta.dispatchEvent(new b.window.Event("input"));
     assert.equal(b.$("#aiac").hidden, false);
@@ -210,10 +214,30 @@ describe("assistant de règles", () => {
     ta.dispatchEvent(
       new b.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
     );
-    assert.equal(ta.value, "Est-ce que [[" + JUDITH + "]] ");
-    // un nom de proxy tapé à la main est converti aussi
-    ta.value = "[[Dame Papillon]] a-t-elle le piétinement ?";
-    b.$("#aisend").click();
+    assert.equal(ta.value, "Est-ce que @" + JUDITH + " ");
+    // Maj + Entrée : retour à la ligne, pas d'envoi
+    ta.value = "@Dame Papillon a-t-elle";
+    ta.dispatchEvent(
+      new b.window.KeyboardEvent("keydown", {
+        key: "Enter",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    assert.equal(ta.value, "@Dame Papillon a-t-elle");
+    // un nom de proxy tapé à la main après @ est converti ; Entrée envoie
+    ta.value = "@Dame Papillon a-t-elle le piétinement ?";
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.dispatchEvent(new b.window.Event("input"));
+    assert.equal(b.$("#aiac").hidden, true, "pas de liste après le nom");
+    ta.dispatchEvent(
+      new b.window.KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
     assert.equal(ta.value, "", "question envoyée");
     // chez Alice : la question arrive, le modèle reçoit le vrai nom, la carte et les extraits
     await waitFor(() => a.run("window.__ai.length") >= 2, {
@@ -340,7 +364,7 @@ describe("assistant de règles", () => {
     await waitFor(() => /Claude/.test(b.$("#aiwho").textContent), {
       msg: "Bob voit Claude",
     });
-    b.run("aiAsk('[[Dame Papillon]] a le contact mortel et le piétinement ?')");
+    b.run("aiAsk('@Dame Papillon a le contact mortel et le piétinement ?')");
     await waitFor(() => b.$(".aia.done"), { msg: "réponse reçue" });
     const reqs = a.run("window.__cl");
     assert.equal(reqs.length, 2, "un aller-retour pour l'outil des règles");

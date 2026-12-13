@@ -404,9 +404,37 @@ function aiCardPool() {
   });
   return Array.from(out.values());
 }
-// [[Nom de proxy]] → [[Vrai nom]]
+// @ citant une carte : au début du texte ou après une espace, une parenthèse, un guillemet
+const AI_AT_RE = /(?:^|[\s(«"'’])@([^\n@]*)$/;
+// [[Nom de proxy]] et @Nom de proxy → [[Vrai nom]]
 function aiResolve(q) {
   const pool = aiCardPool();
+  // @Nom : le plus long nom (vrai ou de proxy) de la partie qui suit le @
+  const names = [];
+  pool.forEach((e) =>
+    [e.name]
+      .concat(Array.from(e.alt))
+      .forEach((n) => names.push({ f: Rules.fold(n), len: n.length, e: e })),
+  );
+  names.sort((a, b) => b.len - a.len);
+  let out = "";
+  for (let i = 0; i < q.length;) {
+    if (q[i] === "@" && (i === 0 || /[\s(«"'’]/.test(q[i - 1]))) {
+      const rest = Rules.fold(q.slice(i + 1, i + 1 + 160)),
+        hit = names.find(
+          (x) =>
+            rest.startsWith(x.f) &&
+            !/[\p{L}\p{N}]/u.test(rest.charAt(x.f.length)),
+        );
+      if (hit) {
+        out += "[[" + hit.e.name + "]]";
+        i += 1 + hit.len;
+        continue;
+      }
+    }
+    out += q[i++];
+  }
+  q = out;
   return q.replace(/\[\[([^\]\n]+)\]\]/g, (all, n) => {
     const f = Rules.fold(n.trim());
     const e =
@@ -422,11 +450,12 @@ const aiNamesIn = (q) =>
     ),
   );
 
-/* ----- autocomplétion de [[ dans la question ----- */
+/* ----- autocomplétion de @ (ou [[) dans la question ----- */
 function aiAcUpdate() {
   const ta = $("#aiq"),
     before = ta.value.slice(0, ta.selectionStart),
-    m = /\[\[([^\]\n]*)$/.exec(before);
+    at = AI_AT_RE.exec(before),
+    m = at || /\[\[([^\]\n]*)$/.exec(before);
   if (!m) return aiAcClose();
   const f = Rules.fold(m[1]);
   const items = aiCardPool()
@@ -441,8 +470,15 @@ function aiAcUpdate() {
     .sort((a, b) => a.s - b.s || a.e.name.localeCompare(b.e.name))
     .slice(0, 8)
     .map((x) => x.e);
-  aiAc = { items: items, i: 0, from: before.length - m[0].length };
+  aiAc = {
+    items: items,
+    i: 0,
+    at: !!at,
+    from: before.length - m[1].length - (at ? 1 : 2),
+  };
   const box = $("#aiac");
+  // après un @, une espace sans carte qui corresponde : la phrase continue
+  if (!items.length && at && /\s/.test(m[1])) return aiAcClose();
   if (!items.length) {
     box.replaceChildren(
       h("div", { class: "aiacn" }, "Aucune carte de la partie ne correspond."),
@@ -479,7 +515,7 @@ function aiAcPick(i) {
   const e = aiAc.items[i],
     ta = $("#aiq");
   if (!e || aiAc.from < 0) return aiAcClose();
-  const ins = "[[" + e.name + "]] ";
+  const ins = aiAc.at ? "@" + e.name + " " : "[[" + e.name + "]] ";
   ta.value =
     ta.value.slice(0, aiAc.from) + ins + ta.value.slice(ta.selectionStart);
   const at = aiAc.from + ins.length;
@@ -1028,7 +1064,7 @@ function aiPaint() {
           h(
             "p",
             { class: "rmute" },
-            "Pose une question de règles : toute la table voit la question et la réponse. Tape [[ pour citer une carte de la partie (son nom de proxy devient le vrai nom de la carte).",
+            "Pose une question de règles : toute la table voit la question et la réponse. Tape @ pour citer une carte de la partie (son nom de proxy devient le vrai nom de la carte).",
           ),
         ]),
   );
@@ -1122,7 +1158,8 @@ $("#aiq").addEventListener("keydown", (e) => {
     aiAcClose();
     return;
   }
-  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+  // Entrée envoie, Maj + Entrée passe à la ligne
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     $("#aiform").requestSubmit
       ? $("#aiform").requestSubmit()
