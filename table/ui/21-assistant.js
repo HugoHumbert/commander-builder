@@ -28,7 +28,9 @@ const AI_Q_MAX = 1200, // longueur d'une question
     /^qwen3/,
     /^gemma3:12b/,
   ];
-const AI_CLAUDE = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+// le premier est le modèle par défaut ; AI_HI sert au « second avis »
+const AI_CLAUDE = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
+  AI_HI = "claude-opus-5-5",
   AI_API = "https://api.anthropic.com/v1",
   AI_LOOPS = 6, // allers-retours avec l'outil des règles
   AI_SRC_MAX = 5, // sources web affichées
@@ -529,7 +531,8 @@ function aiAcPick(i) {
 }
 
 /* ----- fil de la table ----- */
-function aiAsk(text) {
+// hi : second avis demandé au modèle le plus sûr (AI_HI), si l'assistant est Claude
+function aiAsk(text, hi) {
   text = String(text || "")
     .trim()
     .slice(0, AI_Q_MAX);
@@ -540,6 +543,7 @@ function aiAsk(text) {
     return false;
   }
   const m = { t: "aiq", id: uid(), q: aiResolve(text), to: pv.id, by: myId };
+  if (hi) m.hi = true;
   aiRecv(m);
   if (isHost) bcast(m);
   else if (hostConn && hostConn.open)
@@ -580,6 +584,7 @@ function aiHostData(c, d) {
       to: String(d.to || ""),
       by: c.pid,
     };
+    if (d.hi === true) m.hi = true;
     aiRecv(m);
     bcast(m, c);
     return true;
@@ -611,6 +616,7 @@ function aiSendLog(c) {
         bad: e.bad,
         src: e.src,
         model: e.model,
+        hi: e.hi,
         age: now - e.at,
       })),
     });
@@ -642,6 +648,7 @@ function aiMergeLog(log) {
       by: String(d.by || "").slice(0, 40),
       q: d.q.slice(0, AI_Q_MAX * 2),
       to: String(d.to || "").slice(0, 40),
+      hi: d.hi === true,
       txt: a.txt,
       st: st,
       bad: a.bad,
@@ -669,6 +676,7 @@ function aiRecv(m) {
       by: m.by,
       q: m.q,
       to: m.to,
+      hi: m.hi === true,
       txt: "",
       st: "wait",
       bad: [],
@@ -785,7 +793,7 @@ function aiNext() {
   });
 }
 async function aiRun(e) {
-  const model = aiCurModel(),
+  const model = e.hi && aiEng === "claude" ? AI_HI : aiCurModel(),
     emit = (o) =>
       aiEmit(aiaClean(Object.assign({ id: e.id, model: model }, o)));
   try {
@@ -1118,7 +1126,7 @@ function aiPaint() {
               "div",
               { class: "aiqh" },
               h("b", {}, p ? p.name : "?"),
-              " demande :",
+              e.hi ? " demande un second avis à Opus :" : " demande :",
             ),
             h("div", { class: "aiqt" }, aiInline(e.q)),
             h(
@@ -1169,6 +1177,23 @@ function aiPaint() {
                 : null,
               e.model && (e.st === "done" || e.st === "err")
                 ? h("small", { class: "aimod" }, e.model)
+                : null,
+              // second avis : sous une réponse de Claude qui n'est pas d'Opus
+              e.st === "done" &&
+                /^claude-/.test(e.model) &&
+                e.model !== AI_HI &&
+                me()
+                ? h(
+                    "button",
+                    {
+                      class: "rlink aihi",
+                      "data-aihi": e.id,
+                      title:
+                        "Repose la question à Opus 5.5, le modèle le plus sûr (environ 10 centimes, sur le compte de l'assistant)",
+                      onclick: () => aiAsk(e.q, true),
+                    },
+                    "Redemander à Opus",
+                  )
                 : null,
             ),
           );

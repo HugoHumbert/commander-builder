@@ -133,6 +133,10 @@ const Rules = (function () {
     ["taxe de commandant", "commander tax"],
     ["blessures de commandant", "combat damage commander"],
     ["zone de commandement", "command zone"],
+    ["etape de nettoyage", "cleanup step"],
+    ["nettoyage", "cleanup step"],
+    ["defense absolue", "shroud"],
+    ["second souffle", "split second"],
     ["identite couleur", "color identity"],
     ["champ de bataille", "battlefield"],
     ["phase de combat", "combat phase"],
@@ -254,12 +258,21 @@ const Rules = (function () {
     ["saga", "saga"],
     ["chapitre", "chapter"],
     ["mulligan", "mulligan"],
+    ["meurt", "dies"],
+    ["meurent", "dies"],
+    ["mourir", "dies"],
+    ["endurance", "toughness"],
   ];
+  // texte replié, apostrophes unifiées, élisions détachées (« l'infection » → « l' infection »)
+  const elide = (x) =>
+    fold(x)
+      .replace(/[’']/g, "'")
+      .replace(/\b(qu|[cdjlmnst])'(?=[a-z])/g, "$1' ");
   // « contact mortel » → « deathtouch » (les mots déjà anglais restent)
   function toEnglish(q) {
-    let s = " " + fold(q).replace(/[’']/g, "'") + " ";
+    let s = " " + elide(q) + " ";
     FR.forEach(([fr, en]) => {
-      const f = fold(fr);
+      const f = elide(fr);
       const re = new RegExp(
         "(^|[^a-z'-])" +
           f.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&") +
@@ -274,11 +287,11 @@ const Rules = (function () {
   // des capacités et actions mot-clé : « trample », « proliferate »…)
   function termsIn(db, q) {
     const out = [],
-      f = " " + fold(q).replace(/[’']/g, "'") + " ";
+      f = " " + elide(q) + " ";
     FR.forEach(([fr, en]) => {
       const re = new RegExp(
         "(^|[^a-z'-])" +
-          fold(fr).replace(/[.*+?^${}()|[\]\\-]/g, "\\$&") +
+          elide(fr).replace(/[.*+?^${}()|[\]\\-]/g, "\\$&") +
           "(?=[^a-z'-]|$)",
       );
       if (re.test(f) && out.indexOf(en) < 0) out.push(en);
@@ -389,6 +402,14 @@ const Rules = (function () {
     [/\bcop(?:y|ies)\b/i, ["707.1", "707.2", "707.10"]],
     [/\bcommander\b/i, ["903.3", "903.8", "903.9"]],
   ];
+  // question (en anglais) → règles qui tranchent souvent ces sujets
+  const QUESTION_RULES = [
+    [/\bcommander\b|\bcommand zone\b/i, ["903.3", "903.8", "903.9", "903.10"]],
+    [/\bdies\b|\bdie\b|\bdied\b/i, ["700.4", "603.6c", "603.10a"]],
+    [/\bcleanup\b/i, ["514.3"]],
+    [/\btoughness\b|\bindestructible\b|-x\/-x/i, ["704.5f", "704.5g"]],
+    [/\binfect\b|\bpoison\b/i, ["702.90"]],
+  ];
   /* Extraits pour l'assistant : règles citées, groupes des mots-clés (702.19 Trample…),
      définitions du glossaire et règles qu'elles citent, puis meilleurs résultats de la
      recherche par terme. Budget en caractères. Renvoie { rules: [r], glossary: [g] }. */
@@ -421,6 +442,11 @@ const Rules = (function () {
     // 1 bis. texte des cartes : les tournures qui appellent des règles précises
     TEXT_RULES.forEach(([re, gs]) => {
       if (re.test(o.text || "")) gs.forEach((g) => addGroup(g, 12));
+    });
+    // 1 ter. sujets de la question
+    const qt = (o.question || "") + " " + (o.terms || []).join(" ");
+    QUESTION_RULES.forEach(([re, gs]) => {
+      if (re.test(qt)) gs.forEach((g) => addGroup(g, 12));
     });
     // 2. mots-clés des cartes et termes : titre de groupe dans 701 / 702 / 7xx
     const titles = {};

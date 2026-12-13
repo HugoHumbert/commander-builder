@@ -97,6 +97,30 @@ describe("règles complètes (Rules)", () => {
     ]);
   });
 
+  test("régression : les questions sur la mort du commandant, le nettoyage ou l'endurance à 0 reçoivent les règles qui tranchent", () => {
+    const has = (q, ns) => {
+      const x = Rules.excerpts(DB, {
+        terms: Rules.termsIn(DB, q),
+        question: Rules.toEnglish(q),
+        budget: 16000,
+      });
+      const got = x.rules.map((r) => r.n);
+      ns.forEach((n) => assert.ok(got.includes(n), q + " → " + n));
+    };
+    has(
+      "Mon commandant meurt et je choisis de le renvoyer dans la zone de commandement. Les capacités « quand une créature meurt » se déclenchent-elles ?",
+      ["903.9a", "700.4"],
+    );
+    has(
+      "Mon commandant a l'infection. Ses blessures comptent-elles pour les 21 blessures de commandant ?",
+      ["903.10a", "702.90b"],
+    );
+    has("Puis-je lancer un éphémère pendant l'étape de nettoyage ?", [
+      "514.3a",
+    ]);
+    has("Un -X/-X tue-t-il une créature indestructible ?", ["704.5f"]);
+  });
+
   test("mise à jour automatique : lien TXT de la page de Wizards, version embarquée", () => {
     const U = require("../table/rules/update.js");
     const page =
@@ -434,7 +458,8 @@ describe("assistant de règles", () => {
     assert.match(a.$("#aistatus").textContent, /clé/i, "clé demandée");
     a.$("#aikey").value = KEY;
     a.$("#aikey").dispatchEvent(new a.window.Event("change"));
-    await waitFor(() => a.run("me().ai") === "claude-opus-5-5", {
+    // Sonnet par défaut
+    await waitFor(() => a.run("me().ai") === "claude-sonnet-5-5", {
       msg: "annonce de Claude",
     });
     assert.equal(a.run("window.__clk"), KEY);
@@ -445,7 +470,7 @@ describe("assistant de règles", () => {
     await waitFor(() => b.$(".aia.done"), { msg: "réponse reçue" });
     const reqs = a.run("window.__cl");
     assert.equal(reqs.length, 2, "un aller-retour pour l'outil des règles");
-    assert.equal(reqs[0].model, "claude-opus-5-5");
+    assert.equal(reqs[0].model, "claude-sonnet-5-5");
     assert.ok(reqs[0].tools.some((x) => x.name === "rules"));
     assert.ok(
       reqs[0].tools.some((x) => /^web_search_/.test(x.type)),
@@ -470,6 +495,22 @@ describe("assistant de règles", () => {
     assert.doesNotMatch(JSON.stringify(b.run("S")), /sk-ant/);
     assert.doesNotMatch(b.run("JSON.stringify(aiLog)"), /sk-ant/);
     assert.equal(b.run("store('cmdtable-aikey')"), null);
+    // second avis : Bob redemande à Opus, sur le compte d'Alice
+    assert.match(b.$(".aia.done [data-aihi]").textContent, /Opus/);
+    b.$(".aia.done [data-aihi]").click();
+    await waitFor(() => b.$$(".aia.done").length === 2, {
+      msg: "avis d'Opus",
+    });
+    const last = a.run("window.__cl[window.__cl.length - 1]");
+    assert.equal(last.model, "claude-opus-5-5");
+    assert.match(last.messages[0].content, new RegExp(JUDITH));
+    assert.match(b.$$(".aiqh")[1].textContent, /à Opus/);
+    assert.equal(
+      b.$$(".aie")[1].querySelector("[data-aihi]"),
+      null,
+      "pas de bouton sous une réponse d'Opus",
+    );
+    assert.equal(a.run("aiCModel"), "claude-sonnet-5-5", "réglage inchangé");
   });
 
   test("Claude : lecture du flux SSE (morceaux coupés n'importe où), en-têtes et erreurs de l'API", async () => {

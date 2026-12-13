@@ -3447,6 +3447,11 @@ body.rulesopen #logtab {
   color: var(--mute);
   font-size: 11px;
 }
+.aia .aihi {
+  display: block;
+  margin: 2px 0 0 auto;
+  font-size: 12px;
+}
 .aicard {
   color: var(--gold1);
 }
