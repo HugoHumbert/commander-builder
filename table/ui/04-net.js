@@ -76,6 +76,7 @@ function openPeer() {
       conns.push(c);
       c.last = Date.now();
       c.send({ t: "state", s: S, have: Array.from(IMG.keys()) });
+      aiSendLog(c);
     });
     c.on("data", (d) => hostData(c, d));
     c.on("close", () => dropConn(c));

@@ -96,6 +96,27 @@ describe("règles complètes (Rules)", () => {
       "613.1",
     ]);
   });
+
+  test("mise à jour automatique : lien TXT de la page de Wizards, version embarquée", () => {
+    const U = require("../table/rules/update.js");
+    const page =
+      '<a href="https://media.wizards.com/2026/downloads/MagicCompRules 20261106.pdf" target="_blank">PDF</a>' +
+      '<a href="https://media.wizards.com/2026/downloads/MagicCompRules 20261106.txt" target="_blank">TXT</a>';
+    assert.equal(
+      U.findTxtUrl(page),
+      "https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt",
+    );
+    assert.equal(
+      U.findTxtUrl(page.replace(/ 2026/g, "%202026")),
+      "https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt",
+    );
+    assert.equal(U.findTxtUrl("<p>rien</p>"), null);
+    // le texte embarqué est celui que l'on compare au téléchargement
+    assert.equal(
+      U.currentRaw(path.join(__dirname, "..", "table", "rules", "cr.js")),
+      RAW,
+    );
+  });
 });
 
 describe("panneau des règles", () => {
@@ -181,7 +202,7 @@ describe("assistant de règles", () => {
     await b.join(code, "Bob");
     await b.pickEditorDeck("Rakdos");
     await b.play();
-    return { a, b };
+    return { a, b, hub, code };
   }
 
   test("un joueur partage son Ollama ; un autre cite une carte par son nom de proxy et toute la table voit la réponse", async () => {
@@ -306,6 +327,62 @@ describe("assistant de règles", () => {
     await waitFor(() => b.run(`S.players["${a.run("myId")}"].ai`) === null, {
       msg: "arrêt",
     });
+  });
+
+  test("régression : l'assistant répond aussi aux questions qui ne sont pas les premières du fil", async () => {
+    const { a, b } = await table();
+    a.$("#aion").click();
+    await waitFor(() => b.run(`!!aiProvider()`), { msg: "assistant visible" });
+    b.run(`aiAsk("Première question ?")`);
+    await waitFor(() => b.$$(".aia.done").length === 1, { msg: "réponse 1" });
+    b.run(`aiAsk("Deuxième question ?")`);
+    b.run(`aiAsk("Troisième question ?")`);
+    await waitFor(() => b.$$(".aia.done").length === 3, {
+      msg: "réponses 2 et 3",
+    });
+  });
+
+  test("une seule conversation pour la table : le modèle voit les échanges précédents, un joueur qui arrive reçoit le fil", async () => {
+    const { a, b, hub, code } = await table();
+    a.$("#aion").click();
+    await waitFor(() => b.run(`!!aiProvider()`), { msg: "assistant visible" });
+    b.run(`aiAsk("@Dame Papillon a-t-elle le piétinement ?")`);
+    await waitFor(() => b.$(".aia.done"), { msg: "première réponse" });
+    // Alice relance sans nommer la carte : le modèle reçoit l'échange de Bob et la carte
+    a.run(`aiAsk("Et si elle gagne le vol ?")`);
+    await waitFor(() => a.run("window.__ai.length") >= 4, {
+      msg: "question de suivi",
+    });
+    const prompt = a.run("window.__ai[3].messages[1].content");
+    assert.match(prompt, /Échanges précédents de la table/);
+    assert.match(prompt, /Bob : \[\[Judith, the Scourge Diva\]\] a-t-elle/);
+    assert.match(prompt, /elle n'a pas le piétinement \[702\.19b\]/);
+    assert.match(prompt, /Question d'Alice : Et si elle gagne le vol \?/);
+    assert.match(prompt, /Other creatures you control get \+1\/\+0/);
+    // la première question, elle, partait seule
+    assert.doesNotMatch(
+      a.run("window.__ai[1].messages[1].content"),
+      /Échanges précédents/,
+    );
+    await waitFor(() => b.$$(".aia.done").length === 2, { msg: "suivi reçu" });
+    // Carol arrive en cours de partie : elle reçoit tout le fil, réponses comprises
+    const c = await open({ hub, editor: DECK });
+    await c.join(code, "Carol");
+    await waitFor(() => c.$$(".aie").length === 2, { msg: "fil reçu" });
+    assert.equal(c.run("aiLog.map((e) => e.st).join()"), "done,done");
+    assert.match(c.run("aiLog[1].q"), /Et si elle gagne le vol/);
+    assert.match(c.run("aiLog[0].txt"), /piétinement/);
+    // et peut relancer à son tour
+    await c.pickEditorDeck("Rakdos");
+    await c.play();
+    c.run(`aiAsk("Et avec trois créatures ?")`);
+    await waitFor(() => c.$$(".aia.done").length === 3, {
+      msg: "réponse à Carol",
+    });
+    assert.match(
+      a.run("window.__ai[window.__ai.length - 1].messages[1].content"),
+      /Alice : Et si elle gagne le vol/,
+    );
   });
 
   test("seul l'assistant désigné peut répondre : une fausse réponse d'un autre joueur est ignorée", async () => {

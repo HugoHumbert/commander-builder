@@ -6,7 +6,8 @@
    Un joueur qui a Ollama coche « Partager mon Ollama » : l'action « ai » l'annonce à la
    table (players[pid].ai = modèle). Hors de l'état, comme la soundboard : message « aiq »
    (question, relayée à tous par l'hôte) et « aia » (réponse, mise à jour en continu,
-   envoyée par l'assistant désigné et relayée à tous). Tout le monde voit le fil.
+   envoyée par l'assistant désigné et relayée à tous). Tout le monde voit le fil, qui est une seule conversation : le
+   modèle reçoit les derniers échanges (aiHistory) et l’hôte envoie le fil à chaque connexion (ailog).
    Chez l'assistant : termes de jeu (dictionnaire + une première passe du modèle), extraits
    des règles complètes (Rules.excerpts), texte Oracle et rulings des cartes citées
    (Scryfall), puis la réponse. Les numéros cités hors des extraits sont signalés.
@@ -30,7 +31,10 @@ const AI_Q_MAX = 1200, // longueur d'une question
 const AI_CLAUDE = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
   AI_API = "https://api.anthropic.com/v1",
   AI_LOOPS = 6, // allers-retours avec l'outil des règles
-  AI_SRC_MAX = 5; // sources web affichées
+  AI_SRC_MAX = 5, // sources web affichées
+  AI_HIST = 3, // échanges précédents donnés au modèle
+  AI_HIST_MS = 30 * 60 * 1000, // … s'ils datent de moins de 30 min
+  AI_HIST_TXT = 1500; // longueur gardée de chaque réponse précédente
 let aiOn = store("cmdtable-ai") === true,
   aiEng = store("cmdtable-aieng") === "claude" ? "claude" : "ollama",
   aiKey = store("cmdtable-aikey") || "", // ne quitte jamais ce navigateur
@@ -590,8 +594,69 @@ function aiHostData(c, d) {
   }
   return false;
 }
+// hôte : le fil envoyé à un joueur qui se connecte (arrivée en cours de partie, rechargement)
+function aiSendLog(c) {
+  if (!aiLog.length) return;
+  const now = Date.now();
+  try {
+    c.send({
+      t: "ailog",
+      log: aiLog.map((e) => ({
+        id: e.id,
+        by: e.by,
+        q: e.q,
+        to: e.to,
+        txt: e.txt,
+        st: e.st,
+        bad: e.bad,
+        src: e.src,
+        model: e.model,
+        age: now - e.at,
+      })),
+    });
+  } catch (x) {}
+}
+// invité : fil reçu de l'hôte, fusionné avec le mien (ordre de l'hôte, puis mes entrées)
+function aiMergeLog(log) {
+  if (!Array.isArray(log)) return;
+  const now = Date.now(),
+    out = [];
+  log.slice(-AI_LOG_MAX).forEach((d) => {
+    if (!d || typeof d.q !== "string") return;
+    const a = aiaClean(d),
+      st =
+        ["wait", "think", "write", "done", "err"].indexOf(d.st) >= 0
+          ? d.st
+          : "wait",
+      old = aiLog.find((x) => x.id === a.id);
+    if (!a.id || out.some((x) => x.id === a.id)) return;
+    if (old) {
+      if (st === "done" || st === "err" || old.st === "wait")
+        Object.assign(old, { txt: a.txt, st: st, bad: a.bad, src: a.src });
+      if (a.model) old.model = a.model;
+      out.push(old);
+      return;
+    }
+    out.push({
+      id: a.id,
+      by: String(d.by || "").slice(0, 40),
+      q: d.q.slice(0, AI_Q_MAX * 2),
+      to: String(d.to || "").slice(0, 40),
+      txt: a.txt,
+      st: st,
+      bad: a.bad,
+      src: a.src,
+      model: a.model,
+      at: now - Math.max(0, Number(d.age) || 0),
+    });
+  });
+  const mine = aiLog.filter((x) => !out.includes(x));
+  aiLog.splice(0, aiLog.length, ...out.concat(mine).slice(-AI_LOG_MAX));
+  aiPaint();
+}
 function aiClientData(d) {
-  if (d.t === "aiq") aiRecv(d);
+  if (d.t === "ailog") aiMergeLog(d.log);
+  else if (d.t === "aiq") aiRecv(d);
   else if (d.t === "aia") aiRecv(aiaClean(d));
   else return false;
   return true;
@@ -642,15 +707,54 @@ function aiEmit(m) {
 /* ----- chez l'assistant : préparer et poser la question à Ollama ----- */
 const AI_SYS =
   "Tu es un arbitre de Magic: The Gathering qui aide une table de Commander. Réponds en français, clairement et brièvement.\n" +
+  "Les questions viennent des différents joueurs de la table, dans une même conversation : une question peut faire suite aux échanges précédents, fournis avant elle.\n" +
   "Appuie-toi d'abord sur les extraits des règles complètes (en anglais) et sur le texte Oracle et les rulings des cartes fournis.\n" +
   "Cite chaque règle utilisée par son numéro entre crochets, par exemple [702.19c]. Ne cite que des numéros présents dans les extraits. Si les extraits ne suffisent pas pour trancher, dis-le.\n" +
   "Méthode : 1) relève dans les extraits le texte exact des règles qui tranchent la question et des capacités des cartes ; 2) applique-les à la lettre, étape par étape, sans rien supposer d'autre (une capacité ne fait que ce que son texte dit) ; 3) vérifie ton résultat contre ces règles. Ta réponse finale : la réponse courte en une phrase, puis l'explication pas à pas.";
 const AI_TERMS_SYS =
   "You translate Magic: The Gathering rules questions into English and list the game terms a judge would look up in the Comprehensive Rules (keyword abilities, game concepts, steps, zones), 3 to 8 short terms in their official English wording.";
-function aiPrompt(q, cards, x) {
+// le fil est une seule conversation : les derniers échanges répondus avant cette question
+function aiHistory(e) {
+  const i = aiLog.indexOf(e);
+  return aiLog
+    .slice(0, i < 0 ? aiLog.length : i)
+    .filter(
+      (x) =>
+        x.st === "done" && x.txt && e.at - x.at < AI_HIST_MS && x.at <= e.at,
+    )
+    .slice(-AI_HIST);
+}
+function aiName(pid) {
+  const p = S.players[pid];
+  return p && p.name ? p.name : "un joueur";
+}
+// « Question de Bob », « Question d'Alice »
+function aiOf(name) {
+  return (/^[aeiouyhàâéèêëîïôöûü]/i.test(name) ? "d'" : "de ") + name;
+}
+function aiPrompt(e, cards, x) {
+  const hist = aiHistory(e);
   return (
-    "Question : " +
-    q +
+    (hist.length
+      ? "Échanges précédents de la table (la question peut y faire suite) :\n" +
+        hist
+          .map(
+            (h) =>
+              aiName(h.by) +
+              " : " +
+              h.q +
+              "\nRéponse : " +
+              (h.txt.length > AI_HIST_TXT
+                ? h.txt.slice(0, AI_HIST_TXT) + "…"
+                : h.txt),
+          )
+          .join("\n\n") +
+        "\n\n"
+      : "") +
+    "Question " +
+    aiOf(aiName(e.by)) +
+    " : " +
+    e.q +
     "\n\n" +
     (cards.length
       ? "Cartes citées :\n" +
@@ -671,7 +775,8 @@ function aiPrompt(q, cards, x) {
 }
 function aiNext() {
   if (aiBusy || !aiQueue.length) return;
-  const e = aiLog.find((x) => x.id === aiQueue.shift());
+  const id = aiQueue.shift(),
+    e = aiLog.find((x) => x.id === id);
   if (!e) return aiNext();
   aiBusy = true;
   aiRun(e).finally(() => {
@@ -687,14 +792,21 @@ async function aiRun(e) {
     if (!aiOn || !aiOk) throw new Error("assistant arrêté");
     emit({ st: "think", txt: "" });
     const db = await loadRules();
-    const cards = [];
-    for (const n of aiNamesIn(e.q).slice(0, 6))
+    // une question de suivi (« et si elle a le vol ? ») reprend les cartes et les termes
+    // des échanges précédents
+    const ctx = aiHistory(e)
+        .map((x) => x.q)
+        .concat(e.q),
+      cards = [];
+    for (const n of Array.from(
+      new Set(aiNamesIn(e.q).concat(...ctx.map(aiNamesIn))),
+    ).slice(0, 6))
       try {
         cards.push(await aiCardInfo(n));
       } catch (x) {
         cards.push({ name: n, keywords: [], text: n, rulings: [] });
       }
-    const known = Rules.termsIn(db, e.q);
+    const known = Rules.termsIn(db, ctx.join("\n"));
     if (aiEng === "claude")
       return await aiRunClaude(e, model, db, cards, known, emit);
     // 1. la question en anglais et ses termes de jeu (sans réflexion : rapide)
@@ -747,7 +859,7 @@ async function aiRun(e) {
         options: { num_ctx: 16384 },
         messages: [
           { role: "system", content: AI_SYS },
-          { role: "user", content: aiPrompt(e.q, cards, ex) },
+          { role: "user", content: aiPrompt(e, cards, ex) },
         ],
       },
       (acc) => {
@@ -776,6 +888,7 @@ async function aiRun(e) {
 /* ----- chez l'assistant, avec Claude : outil « rules » (règles complètes locales) et recherche web ----- */
 const AI_SYS_CLAUDE =
   "Tu es un arbitre de Magic: The Gathering qui répond aux questions de règles d'une table de Commander, en français.\n" +
+  "Les questions viennent des différents joueurs de la table, dans une même conversation : une question peut faire suite aux échanges précédents, fournis avant elle.\n" +
   "Tu reçois la question, le texte Oracle et les rulings des cartes citées, et des extraits des règles complètes (Comprehensive Rules, version en vigueur, en anglais). L'outil « rules » donne le texte de toute autre règle, par numéro ou par terme anglais : sers-t'en dès qu'une règle utile manque aux extraits." +
   " Si la recherche web est disponible, utilise-la pour les interactions délicates : une réponse d'arbitre ou un ruling officiel sur la même question vaut d'être retrouvé.\n" +
   "Cite chaque règle utilisée par son numéro entre crochets, par exemple [702.19c], et seulement des règles dont tu as lu le texte (extraits ou outil). Les noms de cartes s'écrivent [[Nom]].\n" +
@@ -815,7 +928,7 @@ async function aiRunClaude(e, model, db, cards, known, emit) {
         ? [{ type: "web_search_20260318", name: "web_search", max_uses: 3 }]
         : [],
     ),
-    messages = [{ role: "user", content: aiPrompt(e.q, cards, ex) }];
+    messages = [{ role: "user", content: aiPrompt(e, cards, ex) }];
   let segs = [], // textes de la réponse en cours (depuis le dernier appel à l'outil)
     last = 0,
     stop = null;
@@ -1064,7 +1177,7 @@ function aiPaint() {
           h(
             "p",
             { class: "rmute" },
-            "Pose une question de règles : toute la table voit la question et la réponse. Tape @ pour citer une carte de la partie (son nom de proxy devient le vrai nom de la carte).",
+            "Pose une question de règles : c’est une conversation commune, toute la table voit les questions et les réponses et chacun peut relancer. Tape @ pour citer une carte de la partie (son nom de proxy devient le vrai nom de la carte).",
           ),
         ]),
   );
