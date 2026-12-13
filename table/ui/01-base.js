@@ -43,6 +43,7 @@ function decorate() {
     ["#bturn", "hourglass"],
     ["#bend", "flag"],
     ["#bleave", "door"],
+    ["#brules", "scales"],
     ["#bset", "gear"],
   ].forEach(([sel, n]) => {
     const b = $(sel);

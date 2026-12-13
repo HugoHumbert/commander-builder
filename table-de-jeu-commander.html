@@ -17,6 +17,20 @@
     <!-- Icônes de la table (dessinées pour ce projet) -->
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
       <symbol
+        id="i-scales"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M12 3.5v16.5M7.5 20h9M5 6.5h14M12 5l-7 1.5M12 5l7 1.5" />
+        <path
+          d="M5 7l-2.6 6a2.6 2.6 0 0 0 5.2 0zM19 7l-2.6 6a2.6 2.6 0 0 0 5.2 0z"
+        />
+      </symbol>
+      <symbol
         id="i-book"
         viewBox="0 0 24 24"
         fill="none"
@@ -468,6 +482,14 @@
           </button></span
         >
         <button
+          id="brules"
+          title="Règles complètes et assistant de règles"
+          aria-expanded="false"
+          aria-controls="rulesp"
+        >
+          Règles
+        </button>
+        <button
           id="bset"
           title="Réglages"
           aria-haspopup="true"
@@ -536,6 +558,60 @@
               ></span
             ></label
           >
+          <h4 class="ssec">
+            Assistant de règles <small>Ollama ou Claude</small>
+          </h4>
+          <label class="srow"
+            ><input type="checkbox" id="aion" /><span
+              >Partager mon assistant avec la table<small
+                >Les questions de tous les joueurs passent par mon
+                ordinateur</small
+              ></span
+            ></label
+          >
+          <div class="aicfg" id="aicfg" hidden>
+            <label
+              >Moteur<select id="aieng">
+                <option value="ollama">Ollama (sur cet ordinateur)</option>
+                <option value="claude">Claude (clé d'API Anthropic)</option>
+              </select></label
+            >
+            <div id="aiollama">
+              <label
+                >Adresse<input
+                  id="aiurl"
+                  spellcheck="false"
+                  placeholder="http://localhost:11434"
+              /></label>
+              <label>Modèle<select id="aimodel"></select></label>
+            </div>
+            <div id="aiclaude" hidden>
+              <label
+                >Clé<input
+                  id="aikey"
+                  type="password"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="sk-ant-…"
+              /></label>
+              <label
+                >Modèle<select id="aicmodel">
+                  <option value="claude-opus-5-5">
+                    Opus 5.5 · le plus sûr · ~10 cts
+                  </option>
+                  <option value="claude-sonnet-5-5">Sonnet 5.5 · ~4 cts</option>
+                  <option value="claude-haiku-5-5">
+                    Haiku 5.5 · moins d’1 ct
+                  </option>
+                </select></label
+              >
+              <label class="aichk"
+                ><input type="checkbox" id="aiweb" /> Recherche web (réponses
+                déjà données par des arbitres, ~1 ct par recherche)</label
+              >
+            </div>
+            <p id="aistatus" role="status"></p>
+          </div>
           <h4 class="ssec">Partie <small>pour toute la table</small></h4>
           <label class="srow"
             ><input type="checkbox" id="bstar" /><span
@@ -584,6 +660,54 @@
     </div>
 
     <button id="logtab" title="Afficher le journal">Journal</button>
+    <aside id="rulesp" aria-label="Règles" hidden>
+      <div class="rph">
+        <div class="rtabs" role="tablist">
+          <button role="tab" data-rtab="rules" aria-selected="true">
+            Règles complètes
+          </button>
+          <button role="tab" data-rtab="ai" aria-selected="false">
+            Assistant
+          </button>
+        </div>
+        <button id="rpclose" title="Fermer (Échap)">✕</button>
+      </div>
+      <div id="rprules" class="rpb">
+        <input
+          id="rq"
+          type="search"
+          spellcheck="false"
+          placeholder="Numéro (702.19), mot-clé (piétinement), terme…"
+          aria-label="Chercher dans les règles"
+        />
+        <nav id="rcrumb"></nav>
+        <div id="rview"></div>
+      </div>
+      <div id="rpai" class="rpb" hidden>
+        <p id="aiwho"></p>
+        <div id="aithread" aria-live="polite"></div>
+        <form id="aiform">
+          <div class="aiin">
+            <textarea
+              id="aiq"
+              rows="3"
+              maxlength="1200"
+              placeholder="Ta question de règles. Tape [[ pour citer une carte de la partie."
+            ></textarea>
+            <div id="aiac" role="listbox" hidden></div>
+          </div>
+          <button id="aisend" class="primary" title="Envoyer (Ctrl + Entrée)">
+            Demander
+          </button>
+        </form>
+      </div>
+      <div id="rpop" hidden>
+        <div class="rpopbox" role="dialog" aria-label="Règle citée">
+          <div class="rph2"></div>
+          <div class="rpopv"></div>
+        </div>
+      </div>
+    </aside>
     <div id="preview"></div>
     <div id="marquee"></div>
     <div id="banner"></div>
@@ -602,6 +726,7 @@
     <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 
     <script src="table/core.js"></script>
+    <script src="table/rules.js"></script>
 
     <script src="table/ui/01-base.js"></script>
     <script src="table/ui/02-storage.js"></script>
@@ -622,5 +747,7 @@
     <script src="table/ui/17-arrange.js"></script>
     <script src="table/ui/18-main.js"></script>
     <script src="table/ui/19-soundboard.js"></script>
+    <script src="table/ui/20-rules.js"></script>
+    <script src="table/ui/21-assistant.js"></script>
   </body>
 </html>

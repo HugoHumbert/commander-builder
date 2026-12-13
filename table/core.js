@@ -2081,6 +2081,21 @@ const Core = (function () {
         );
         break;
       }
+      // assistant de règles : le joueur partage son Ollama (nom du modèle) ou l'arrête
+      case "ai": {
+        if (!me) break;
+        const m = a.model ? String(a.model).slice(0, 60) : null;
+        if ((me.ai || null) === m) break;
+        me.ai = m;
+        say(
+          s,
+          a,
+          m
+            ? "🧑‍⚖️ " + who + " partage son assistant de règles (" + m + ")."
+            : "🧑‍⚖️ " + who + " ne partage plus son assistant de règles.",
+        );
+        break;
+      }
     }
     return s;
   }

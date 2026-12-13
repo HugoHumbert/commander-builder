@@ -925,6 +925,7 @@ function paint() {
   lifeFloats();
   placeCursors();
   syncGameSet();
+  aiSync();
   fxq.shuf.clear();
   fxq.pop.clear();
   prev.clear();

@@ -94,6 +94,8 @@ function setPanel(open) {
   const r = b.getBoundingClientRect();
   p.style.top = r.bottom + 6 + "px";
   p.style.right = Math.max(8, innerWidth - r.right) + "px";
+  // plus haut que la fenêtre : le panneau défile
+  p.style.maxHeight = Math.max(200, innerHeight - r.bottom - 14) + "px";
 }
 $("#bset").onclick = () => {
   syncGameSet();
