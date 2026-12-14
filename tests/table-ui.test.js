@@ -1745,7 +1745,7 @@ describe("plateau", () => {
     // en main : au-dessus de la carte
     // une carte simple : une double face ajouterait la ligne « Autre face » sous l'aperçu
     const plain = t.run(
-      "[...document.querySelectorAll('#handbar .card')].findIndex((e) => !S.cards[e.dataset.cid].img2 && !S.cards[e.dataset.cid].label)",
+      "[...document.querySelectorAll('#handbar .card')].findIndex((e) => !S.cards[e.dataset.cid].img2 && !S.cards[e.dataset.cid].label && !S.cards[e.dataset.cid].oimg)",
     );
     t.$$("#handbar .card")[plain].getBoundingClientRect = rect;
     t.run(
@@ -1753,6 +1753,46 @@ describe("plateau", () => {
     );
     assert.equal(pv.style.left, "340px");
     assert.equal(pv.style.top, "190px");
+  });
+
+  test("Alt maintenu sur un proxy : l'aperçu montre la carte originale, chez tous les joueurs", async () => {
+    const hub = makeHub();
+    const { t, code } = await seated({ hub });
+    const g = await guestOf(hub, code);
+    for (const x of [t, g]) {
+      const pv = x.$("#preview"),
+        hostCmd = x.run(
+          `S.players[S.order[0]].zones.command.find((id) => S.cards[id].cmd)`,
+        ),
+        orig = x.run(`S.cards["${hostCmd}"].oimg`);
+      assert.match(orig || "", /^https:/, "image Scryfall gardée");
+      x.run(
+        `hover = document.querySelector('[data-cid="${hostCmd}"]'), showPreview(hover)`,
+      );
+      const proxyBg = pv.style.backgroundImage;
+      assert.doesNotMatch(proxyBg, new RegExp(orig.replace(/\W/g, ".")));
+      assert.match(x.$("#preview .pinfo").textContent, /Alt : carte originale/);
+      const key = (type) =>
+        x.run(
+          `document.dispatchEvent(new KeyboardEvent("${type}", { key: "Alt", altKey: ${type === "keydown"}, bubbles: true }))`,
+        );
+      key("keydown");
+      assert.ok(pv.style.backgroundImage.includes(orig), "carte originale");
+      assert.match(
+        x.$("#preview .pinfo").textContent,
+        /Carte originale : Judith, the Scourge Diva/,
+      );
+      key("keyup");
+      assert.equal(pv.style.backgroundImage, proxyBg, "retour au proxy");
+    }
+    // une carte sans proxy perso : rien à montrer de plus
+    t.run(
+      `hover = [...document.querySelectorAll('#handbar .card')].find((e) => !S.cards[e.dataset.cid].oimg), showPreview(hover)`,
+    );
+    assert.doesNotMatch(
+      t.$("#preview .pinfo")?.textContent || "",
+      /carte originale/,
+    );
   });
 
   test("loupe : maintenir Z grossit la partie de la carte sous la souris", async () => {
@@ -2682,8 +2722,8 @@ describe("menus du clic droit", () => {
       "Jusqu'à la fin du tour -1/-1",
       "Total 6/2",
     ]);
-    // les marqueurs ne sont plus répétés sous l'aperçu
-    assert.equal(t.$("#preview .pinfo"), null);
+    // les marqueurs ne sont plus répétés sous l'aperçu (Judith est un proxy : seul le rappel Alt)
+    assert.equal(t.$("#preview .pinfo").textContent, "Alt : carte originale");
   });
 
   test("la pastille suit la face visible d'une carte double face", async () => {

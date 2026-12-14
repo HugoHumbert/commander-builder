@@ -922,6 +922,9 @@ function openDeck(preId) {
           img: en.final || en.img,
           // verso : proxy perso du verso, sinon l'image Scryfall
           img2: en.final2 || en.img2,
+          // carte originale (Scryfall) d'un proxy perso, montrée avec Alt
+          oimg: en.final ? en.img || "" : "",
+          oimg2: en.final2 ? en.img2 || "" : "",
           name2: en.name2,
           pn: [proxyName(en.custom, en.res), proxyName(en.custom2, en.res2)]
             .filter(Boolean)

@@ -29,6 +29,11 @@ document.addEventListener("keydown", (e) => {
     } else clearSel();
     return;
   }
+  if (e.key === "Alt") {
+    e.preventDefault();
+    if (!e.repeat) setOrigKey(true);
+    return;
+  }
   if (
     e.ctrlKey ||
     e.metaKey ||
@@ -142,6 +147,7 @@ function openHelp() {
     ],
     ["P", "Pointer la carte survolée pour toute la table"],
     ["Z (maintenu)", "Loupe : grossit la partie de la carte sous la souris"],
+    ["Alt (maintenu)", "Aperçu d'un proxy : montre la carte originale"],
     ["Ctrl + molette · − 100 % +", "Dézoomer / zoomer le plateau"],
     ["Maj + clic sur ± des PV", "±5"],
     ["Échap", "Fermer / désélectionner"],

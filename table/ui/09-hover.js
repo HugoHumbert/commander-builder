@@ -50,8 +50,27 @@ function handHover(x, y, t) {
 }
 document.addEventListener("keyup", (e) => {
   if (e.key === "z" || e.key === "Z") loupe(false);
+  if (e.key === "Alt") {
+    // relâcher Alt seul : sans ça, le navigateur passe le focus à son menu
+    e.preventDefault();
+    setOrigKey(false);
+  }
 });
-window.addEventListener("blur", () => loupe(false));
+window.addEventListener("blur", () => {
+  loupe(false);
+  setOrigKey(false);
+});
+// Alt maintenu : l'aperçu d'un proxy perso montre la carte originale (Scryfall)
+let origKey = false;
+function setOrigKey(on) {
+  if (origKey === on) return;
+  origKey = on;
+  const pv = $("#preview");
+  if (hover && hover.isConnected && pv.style.display === "block") {
+    showPreview(hover);
+    if (loupeOn) loupe(true);
+  }
+}
 document.addEventListener(
   "wheel",
   (e) => {
@@ -211,7 +230,10 @@ function showPreview(el) {
   pv.removeAttribute("data-wait");
   pv.classList.remove("px");
   pv._bg = null;
-  if (!paintImg(pv, c.side && c.img2 ? c.img2 : c.img))
+  const back = !!(c.side && c.img2),
+    oimg = c.faceDown ? "" : back ? c.oimg2 : c.oimg,
+    orig = !!oimg && origKey;
+  if (!paintImg(pv, orig ? oimg : back ? c.img2 : c.img))
     pv.append(txtEl(c, true));
   const pb = ptBadge(c);
   if (pb) pv.append(pb);
@@ -225,6 +247,11 @@ function showPreview(el) {
       " (R)"
     : "";
   const info = [
+    orig
+      ? "Carte originale : " + Core.faceName(c)
+      : oimg
+        ? "Alt : carte originale"
+        : "",
     c.label,
     c.faceDown ? "" : other,
     c.foil && !c.faceDown ? "✦ Foil" : "",
