@@ -98,6 +98,8 @@ const Core = (function () {
     "img2",
     "oimg",
     "oimg2",
+    "fimg",
+    "fimg2",
     "pt",
     "pt2",
     "name2",
@@ -125,6 +127,8 @@ const Core = (function () {
       img2: "",
       oimg: (back ? src.oimg2 : src.oimg) || "",
       oimg2: "",
+      fimg: (back ? src.fimg2 : src.fimg) || "",
+      fimg2: "",
       pt: back && src.pt2 != null ? src.pt2 : src.pt,
       pt2: null,
       name2: "",
@@ -215,6 +219,8 @@ const Core = (function () {
     }
     return k;
   }
+  const webUrl = (u) =>
+    /^https:\/\//.test(u || "") ? String(u).slice(0, 500) : "";
   function mkCard(d, pid) {
     return {
       id: String(d.id),
@@ -229,8 +235,11 @@ const Core = (function () {
       img: d.img || "",
       img2: d.img2 || "",
       // carte originale (image Scryfall) d'un proxy perso, recto / verso
-      oimg: /^https:\/\//.test(d.oimg) ? String(d.oimg).slice(0, 500) : "",
-      oimg2: /^https:\/\//.test(d.oimg2) ? String(d.oimg2).slice(0, 500) : "",
+      oimg: webUrl(d.oimg),
+      oimg2: webUrl(d.oimg2),
+      // impression française (Scryfall) : montrée à ceux qui jouent en français
+      fimg: webUrl(d.fimg),
+      fimg2: webUrl(d.fimg2),
       pt: d.pt || "",
       pt2: d.pt2 != null ? String(d.pt2).slice(0, 20) : null,
       name2: String(d.name2 || "").slice(0, 150),
@@ -284,11 +293,14 @@ const Core = (function () {
     const n = c.name.split(" // ");
     return c.side ? c.name2 || n[1] || c.name : n[0];
   }
+  // langue de celui qui regarde (posée par l'interface) : le nom français (fn) n'est
+  // montré qu'en français. Chaque client applique les actions : son journal suit sa langue.
+  const opts = { fr: true };
   // nom à montrer (journal, aperçu) : le nom de proxy s'il y en a un, sauf au verso
   // d'une carte double face
   function cardName(c) {
     if (c.vn && !(c.img2 && c.side)) return c.vn;
-    if (c.fn) {
+    if (c.fn && opts.fr) {
       if (!c.img2) return c.fn;
       const f = c.fn.split(" // ");
       if (c.side ? f[1] : f[0]) return c.side ? f[1] : f[0];
@@ -2107,6 +2119,7 @@ const Core = (function () {
     return s;
   }
   return {
+    opts: opts,
     newState: newState,
     apply: apply,
     nextTurn: nextTurn,

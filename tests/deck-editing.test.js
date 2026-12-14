@@ -277,3 +277,23 @@ describe("decks et annulation", () => {
     assert.equal(app.stored().lang, "en");
   });
 });
+
+describe("langue commune à l'éditeur et à la table", () => {
+  test("« mtg-lang » l'emporte sur la langue enregistrée, est écrit au changement et suivi depuis un autre onglet", async () => {
+    app = await openApp({
+      stored: { ...deckState([{ name: "Sol Ring" }]), lang: "fr" },
+      setup: (w) => w.localStorage.setItem("mtg-lang", "en"),
+    });
+    await app.waitFor(() => app.run("lang") === "en");
+    assert.equal(app.run("document.documentElement.lang"), "en");
+    app.$('#langseg [data-l="fr"]').click();
+    assert.equal(app.run('localStorage.getItem("mtg-lang")'), "fr");
+    assert.equal(app.stored().lang, "fr");
+    // changée à la table (autre onglet) : l'éditeur suit
+    app.run(
+      'localStorage.setItem("mtg-lang", "en"), window.dispatchEvent(new StorageEvent("storage", { key: "mtg-lang" }))',
+    );
+    assert.equal(app.run("lang"), "en");
+    assert.ok(app.$('#langseg [data-l="en"]').classList.contains("on"));
+  });
+});

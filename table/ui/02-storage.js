@@ -111,6 +111,46 @@ function paintImg(e, ref) {
   wantImg(ref);
   return false;
 }
+/* ---------- Langue des cartes, commune à l'éditeur et à la table ---------- */
+// « mtg-lang » (fr / en), sinon l'ancien réglage de l'éditeur, sinon le navigateur
+function appLang() {
+  const v = localStorage.getItem("mtg-lang");
+  if (v === "fr" || v === "en") return v;
+  try {
+    const o = JSON.parse(localStorage.getItem("mtg-cmdr-decks"));
+    if (o && (o.lang === "fr" || o.lang === "en")) return o.lang;
+  } catch (e) {}
+  return /^fr/i.test(navigator.language || "") ? "fr" : "en";
+}
+function frWanted() {
+  return appLang() === "fr";
+}
+function setLang(l) {
+  localStorage.setItem("mtg-lang", l);
+  syncLang();
+}
+function syncLang() {
+  Core.opts.fr = frWanted();
+  const b = $("#blang");
+  if (b) b.value = appLang();
+  if (typeof render === "function" && S) render();
+}
+Core.opts.fr = frWanted();
+// changé dans l'éditeur (autre onglet) : la table suit
+window.addEventListener("storage", (e) => {
+  if (e.key === "mtg-lang") syncLang();
+});
+// Image montrée d'une face (verso si back) : le proxy perso, sinon l'impression
+// française pour qui joue en français, sinon l'image Scryfall.
+function faceImg(c, back) {
+  if (back) return c.oimg2 ? c.img2 : (Core.opts.fr && c.fimg2) || c.img2;
+  return c.oimg ? c.img : (Core.opts.fr && c.fimg) || c.img;
+}
+// carte originale d'un proxy perso (dans la langue choisie), "" sinon
+function origImg(c, back) {
+  const o = back ? c.oimg2 : c.oimg;
+  return o ? (Core.opts.fr && (back ? c.fimg2 : c.fimg)) || o : "";
+}
 // Invité : envoie à l'hôte une de mes images locales avant de s'en servir (jeton
 // créé en cours de partie : l'hôte a pu recharger sa table depuis le chargement du
 // deck). Une fois par connexion ; l'hôte n'a rien à envoyer, on lui demande.

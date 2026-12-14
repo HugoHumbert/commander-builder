@@ -288,7 +288,8 @@ function tokenOf(d) {
     ptf = (x) => (x && x.power != null ? x.power + "/" + x.toughness : "");
   return {
     name: d.name,
-    fn: frWanted() ? frTokName(d.name) : "",
+    // toujours : le nom français n'est montré qu'à ceux qui jouent en français
+    fn: frTokName(d.name),
     img: iu.normal || "",
     img2:
       !d.image_uris && f1 && f1.image_uris ? f1.image_uris.normal || "" : "",
@@ -345,23 +346,24 @@ function starTxt(pt, ot) {
   const m = /[^.\n]*(?:power|toughness)[^.\n]*equal[^.\n]*\.?/i.exec(ot || "");
   return m ? m[0].trim().slice(0, 240) : "";
 }
-/* ---------- Impressions françaises (réglage de langue de l'éditeur) ---------- */
-function frWanted() {
-  try {
-    const o = JSON.parse(localStorage.getItem("mtg-cmdr-decks"));
-    if (o && o.lang) return o.lang === "fr";
-  } catch (e) {}
-  return /^fr/i.test(navigator.language || "");
-}
+/* ---------- Impressions françaises (montrées selon la langue de chacun : faceImg) ---------- */
 const frKey = (n) => String(n).split(" //")[0].trim().toLowerCase(),
-  FR_NONE_MS = 14 * 864e5;
+  FR_NONE_MS = 14 * 864e5,
+  // version des entrées de cache : avant la 2, une image pouvait être un cadre vide
+  FR_V = 2;
+// Scryfall : impression française sans scan (« Localized Image Not Available »)
+const frBlank = (d) => /^(placeholder|missing)$/.test(d.image_status || "");
+// entrée de cache vérifiée (image réelle ou vide, nom)
+const frOk = (m) => !!m && m.v === FR_V;
 function frOf(d) {
   const f = d.card_faces || [],
-    iu = d.image_uris || (f[0] && f[0].image_uris) || {};
+    iu = d.image_uris || (f[0] && f[0].image_uris) || {},
+    blank = frBlank(d);
   return {
-    img: iu.normal || "",
+    v: FR_V,
+    img: blank ? "" : iu.normal || "",
     img2:
-      !d.image_uris && f[1] && f[1].image_uris
+      !blank && !d.image_uris && f[1] && f[1].image_uris
         ? f[1].image_uris.normal || ""
         : "",
     name:
@@ -373,24 +375,26 @@ function frOf(d) {
       "",
   };
 }
-// Remplace les images Scryfall anglaises par une impression française : d'abord celles
-// déjà trouvées (par la table, ou par l'éditeur dans « mtg-cmdr-fr »), puis une
-// recherche « lang:fr » groupée par paquets de 20 cartes.
+// Trouve l'impression française de chaque carte (fimg / fimg2, nom fn), gardée à côté de
+// l'image anglaise : chaque joueur voit les cartes dans sa langue. D'abord celles déjà
+// trouvées (par la table, ou par l'éditeur dans « mtg-cmdr-fr »), puis une recherche
+// « lang:fr » groupée par paquets de 20 cartes. Les proxys perso aussi (carte originale).
 async function frenchCards(entries, onProgress) {
   const mine = store("cmdtable-fr") || {},
     ed = store("mtg-cmdr-fr") || {},
     now = Date.now(),
     todo = [];
-  // carte avec son propre proxy (recto) : l'image Scryfall ne sert pas
-  const wants = (e) => e.found && e.img && !e.custom;
+  const wants = (e) => e.found && e.img;
   entries.forEach((e) => {
     if (!wants(e)) return;
     const k = frKey(e.name),
-      m = mine[k];
-    if (m && m.none && now - m.t < FR_NONE_MS) return;
-    if (m && m.img) return;
-    if (!(ed[k] && ed[k].img) || (e.img2 && !(ed[k] && ed[k].img2)))
-      if (todo.indexOf(k) < 0) todo.push(k);
+      m = mine[k],
+      recent = m && now - m.t < FR_NONE_MS;
+    if (m && m.none && recent) return;
+    if (frOk(m) && (m.img || recent)) return;
+    const x = ed[k];
+    if (frOk(x) && x.img && (!e.img2 || x.img2)) return;
+    if (todo.indexOf(k) < 0) todo.push(k);
   });
   const names = {};
   entries.forEach(
@@ -414,14 +418,41 @@ async function frenchCards(entries, onProgress) {
     } catch (e) {
       continue; // réseau : on réessaiera au prochain chargement
     }
+    const got = {};
     data.forEach((d) => {
       if (d.lang && d.lang !== "fr") return;
-      const v = frOf(d);
-      if (v.img) mine[frKey(d.name)] = Object.assign(v, { t: now });
+      const k = frKey(d.name),
+        v = frOf(d);
+      // une impression avec une vraie image l'emporte sur un cadre vide
+      if (!got[k] || (!got[k].img && v.img))
+        got[k] = Object.assign(v, { name: v.name || (got[k] || {}).name });
     });
     part.forEach((k) => {
-      if (!mine[k]) mine[k] = { none: 1, t: now };
+      mine[k] = got[k]
+        ? Object.assign(got[k], { t: now })
+        : { none: 1, t: now };
     });
+  }
+  // cadre vide pour la recherche groupée (une impression par carte) : une autre
+  // impression française, la plus récente qui a une vraie image
+  for (const k of todo.filter((k) => mine[k] && mine[k].name && !mine[k].img)) {
+    try {
+      await new Promise((r) => setTimeout(r, 90));
+      const r = await fetch(
+        "https://api.scryfall.com/cards/search?unique=prints&order=released&dir=desc&q=" +
+          encodeURIComponent('lang:fr !"' + names[k].replace(/"/g, "") + '"'),
+      );
+      const d = r.ok
+        ? ((await r.json()).data || []).find(
+            (d) => (!d.lang || d.lang === "fr") && frOf(d).img,
+          )
+        : null;
+      if (d)
+        mine[k] = Object.assign(frOf(d), {
+          name: frOf(d).name || mine[k].name,
+          t: now,
+        });
+    } catch (e) {}
   }
   // impression choisie (édition + numéro) : sa version française seulement, sinon
   // l'image anglaise de cette édition ; le nom est traduit dans tous les cas
@@ -429,8 +460,9 @@ async function frenchCards(entries, onProgress) {
     new Set(entries.filter(wants).map(printKey).filter(Boolean)),
   );
   for (const k of pk) {
-    const m = mine["@" + k];
-    if (m && (m.img || (m.none && now - m.t < FR_NONE_MS))) continue;
+    const m = mine["@" + k],
+      recent = m && now - m.t < FR_NONE_MS;
+    if ((m && m.none && recent) || (frOk(m) && (m.img || recent))) continue;
     try {
       const r = await fetch("https://api.scryfall.com/cards/" + k + "/fr");
       mine["@" + k] = r.ok
@@ -443,14 +475,18 @@ async function frenchCards(entries, onProgress) {
   entries.forEach((e) => {
     if (!wants(e)) return;
     const k = frKey(e.name),
-      f = mine[k] && mine[k].img ? mine[k] : ed[k],
-      p = printKey(e) ? mine["@" + printKey(e)] || {} : null;
-    if (f && f.name) e.fn = f.name;
-    const im = p ? (p.img ? p : null) : f;
-    if (!im || !im.img) return;
-    e.img = im.img;
-    if (e.img2 && im.img2) e.img2 = im.img2;
+      m = frOk(mine[k]) ? mine[k] : null,
+      x = ed[k],
+      // image : la nôtre (vérifiée), sinon celle de l'éditeur si elle est vérifiée
+      f = m && m.img ? m : frOk(x) && x.img ? x : null,
+      p = printKey(e) ? mine["@" + printKey(e)] || {} : null,
+      name = (m && m.name) || (x && x.name);
+    if (name) e.fn = name;
+    const im = p ? (frOk(p) && p.img ? p : null) : f;
     if (p && p.name) e.fn = p.name;
+    if (!im || !im.img) return;
+    e.fimg = im.img;
+    if (e.img2 && im.img2) e.fimg2 = im.img2;
   });
 }
 async function fetchCards(entries, onProgress) {
@@ -655,7 +691,7 @@ function openDeck(preId) {
       r.thumb = r.thumb || URL.createObjectURL(r.file);
       setBg(th, r.thumb);
     } else if (r.url) setBg(th, r.url);
-    else if (en.img) setBg(th, en.img);
+    else if (en.img) setBg(th, (frWanted() && en.fimg) || en.img);
   };
   const summary = () => {
     const es = prep.entries,
@@ -858,12 +894,11 @@ function openDeck(preId) {
     await fetchCards(entries, (a, b) => {
       info.textContent = "Cartes : " + a + " / " + b;
     });
-    if (frWanted()) {
-      info.textContent = "Impressions françaises…";
-      await frenchCards(entries, (a, b) => {
-        info.textContent = "Impressions françaises : " + a + " / " + b;
-      });
-    }
+    // toujours : les autres joueurs peuvent jouer en français
+    info.textContent = "Impressions françaises…";
+    await frenchCards(entries, (a, b) => {
+      info.textContent = "Impressions françaises : " + a + " / " + b;
+    });
     await plib.load();
     prep = {
       entries: entries,
@@ -925,6 +960,8 @@ function openDeck(preId) {
           // carte originale (Scryfall) d'un proxy perso, montrée avec Alt
           oimg: en.final ? en.img || "" : "",
           oimg2: en.final2 ? en.img2 || "" : "",
+          fimg: en.fimg || "",
+          fimg2: en.fimg2 || "",
           name2: en.name2,
           pn: [proxyName(en.custom, en.res), proxyName(en.custom2, en.res2)]
             .filter(Boolean)

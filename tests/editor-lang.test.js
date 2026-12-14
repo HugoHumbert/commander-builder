@@ -181,3 +181,78 @@ test("en anglais : ni reflet ni progression", async () => {
   assert.equal(app.$("#trchip").hidden, true);
   app.close();
 });
+
+test("régression : une impression française sans vraie image (« Localized Image Not Available ») n'est pas montrée", async () => {
+  const PH = "https://img.test/placeholder.jpg";
+  let onlyBlank = false;
+  const app = await openApp({
+    setup(w) {
+      w.Element.prototype.scrollIntoView = () => {};
+      const base = w.fetch;
+      const res = (body) => ({
+        ok: true,
+        status: 200,
+        json: async () => JSON.parse(JSON.stringify(body)),
+      });
+      const fr = (img, status, set) => ({
+        ...print("fr", "Anneau solaire", set),
+        image_status: status,
+        image_uris: { normal: img },
+      });
+      w.fetch = async (url, opts) => {
+        const u = new URL(url);
+        // même édition en français : un cadre vide
+        if (/\/fr$/.test(u.pathname)) return res(fr(PH, "placeholder"));
+        // la plus récente impression française est vide, une plus ancienne non
+        if (
+          u.pathname === "/cards/search" &&
+          /lang:fr/.test(u.searchParams.get("q") || "")
+        )
+          return res({
+            data: onlyBlank
+              ? [fr(PH, "placeholder", "aaa")]
+              : [
+                  fr(PH, "missing", "new"),
+                  fr("https://img.test/sol-fr-old.jpg", "highres_scan", "old"),
+                ],
+          });
+        return base(url, opts);
+      };
+    },
+  });
+  await app.run("fetchCollection(['Sol Ring'])");
+  let fd = await app.run("resolveFr('Sol Ring')");
+  assert.equal(fd.name, "Anneau solaire");
+  assert.equal(fd.img, "https://img.test/sol-fr-old.jpg");
+  // aucune vraie image française : le nom seulement (l'image anglaise reste)
+  onlyBlank = true;
+  app.run("delete frData['sol ring']");
+  fd = await app.run("resolveFr('Sol Ring')");
+  assert.equal(fd.name, "Anneau solaire");
+  assert.equal(fd.img, null);
+  app.close();
+});
+
+test("régression : un ancien cache de noms FR (sans vérification des images) est revu", async () => {
+  const app = await openApp({
+    setup(w) {
+      w.localStorage.setItem(
+        "mtg-cmdr-fr",
+        JSON.stringify({
+          "sol ring": {
+            img: "https://img.test/placeholder.jpg",
+            name: "Anneau solaire",
+          },
+          counterspell: {
+            img: "https://img.test/cs.jpg",
+            name: "Contresort",
+            v: 2,
+          },
+        }),
+      );
+    },
+  });
+  assert.equal(app.run("frData['sol ring']"), undefined, "à revoir");
+  assert.equal(app.run("frData.counterspell.name"), "Contresort");
+  app.close();
+});

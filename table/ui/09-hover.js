@@ -231,10 +231,9 @@ function showPreview(el) {
   pv.classList.remove("px");
   pv._bg = null;
   const back = !!(c.side && c.img2),
-    oimg = c.faceDown ? "" : back ? c.oimg2 : c.oimg,
+    oimg = c.faceDown ? "" : origImg(c, back),
     orig = !!oimg && origKey;
-  if (!paintImg(pv, orig ? oimg : back ? c.img2 : c.img))
-    pv.append(txtEl(c, true));
+  if (!paintImg(pv, orig ? oimg : faceImg(c, back))) pv.append(txtEl(c, true));
   const pb = ptBadge(c);
   if (pb) pv.append(pb);
   const mods = modsEl(c);
@@ -248,7 +247,7 @@ function showPreview(el) {
     : "";
   const info = [
     orig
-      ? "Carte originale : " + Core.faceName(c)
+      ? "Carte originale : " + Core.cardName(Object.assign({}, c, { vn: "" }))
       : oimg
         ? "Alt : carte originale"
         : "",

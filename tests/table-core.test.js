@@ -1338,3 +1338,104 @@ describe("planeswalkers", () => {
     assert.equal(Core.faceLoy(s.cards.jace), "5");
   });
 });
+
+describe("carte originale d'un proxy et impressions françaises", () => {
+  // une carte rejoint la table avec ces champs d'image
+  function joined(fields) {
+    const s = Core.newState();
+    const card = {
+      id: "x",
+      name: "Delver of Secrets // Insectile Aberration",
+      ...fields,
+    };
+    Core.apply(s, {
+      type: "join",
+      by: "p1",
+      ts: ++ts,
+      player: { id: "p1", name: "Joueur 1", deck: "D" },
+      cards: [card],
+      order: ["x"],
+    });
+    return s;
+  }
+
+  test("seules les URL https sont gardées pour la carte originale et l'impression française", () => {
+    const c = joined({
+      oimg: "https://img.test/o.jpg",
+      oimg2: "javascript:alert(1)",
+      fimg: "data:image/png;base64,AAAA",
+      fimg2: "http://img.test/f2.jpg",
+    }).cards.x;
+    assert.equal(c.oimg, "https://img.test/o.jpg");
+    assert.equal(c.oimg2, "");
+    assert.equal(c.fimg, "");
+    assert.equal(c.fimg2, "");
+    // ancienne sauvegarde, sans ces champs
+    const old = joined({}).cards.x;
+    assert.equal(old.oimg, "");
+    assert.equal(old.fimg, "");
+  });
+
+  test("une copie prend la carte originale et l'impression française de la face copiée, et les rend en partant", () => {
+    const s = table(2);
+    const put = (pid, id) =>
+      act(s, pid, {
+        type: "move",
+        cid: id,
+        to: { pid, zone: "battlefield" },
+        x: 10,
+        y: 10,
+      });
+    // p2 : proxy double face, retourné sur son verso
+    Object.assign(s.cards["p2-c11"], {
+      name: "Delver of Secrets // Insectile Aberration",
+      img: "proxy-recto.png",
+      img2: "proxy-verso.png",
+      oimg: "https://img.test/delver.jpg",
+      oimg2: "https://img.test/insectile.jpg",
+      fimg: "https://fr.test/delver.jpg",
+      fimg2: "https://fr.test/insectile.jpg",
+      fn: "Guetteur des secrets // Aberration insectile",
+      side: 1,
+    });
+    Object.assign(s.cards["p1-c10"], {
+      name: "Clone",
+      img: "clone.jpg",
+      fimg: "https://fr.test/clone.jpg",
+    });
+    put("p1", "p1-c10");
+    put("p2", "p2-c11");
+    s.cards["p2-c11"].side = 1;
+    const c = s.cards["p1-c10"];
+    act(s, "p1", { type: "copy", cid: c.id, of: "p2-c11" });
+    assert.equal(c.img, "proxy-verso.png");
+    assert.equal(c.oimg, "https://img.test/insectile.jpg");
+    assert.equal(c.fimg, "https://fr.test/insectile.jpg");
+    assert.equal(c.oimg2, "");
+    act(s, "p1", { type: "move", cid: c.id, to: { pid: "p1", zone: "hand" } });
+    assert.equal(c.oimg, "");
+    assert.equal(c.fimg, "https://fr.test/clone.jpg");
+  });
+
+  test("le nom français n'est montré qu'à ceux qui jouent en français (Core.opts.fr)", () => {
+    const c = {
+      name: "Delver of Secrets // Insectile Aberration",
+      img2: "v.jpg",
+      fn: "Guetteur des secrets // Aberration insectile",
+      side: 1,
+    };
+    try {
+      Core.opts.fr = true;
+      assert.equal(Core.cardName(c), "Aberration insectile");
+      Core.opts.fr = false;
+      assert.equal(Core.cardName(c), "Insectile Aberration");
+      // le nom de proxy reste prioritaire dans les deux langues
+      assert.equal(
+        Core.cardName({ ...c, side: 0, vn: "Mon proxy" }),
+        "Mon proxy",
+      );
+    } finally {
+      Core.opts.fr = true;
+    }
+  });
+});

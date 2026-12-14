@@ -117,10 +117,32 @@ function applyStaticI18n() {
 $("#langseg").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  lang = b.dataset.l;
-  render();
+  setEdLang(b.dataset.l);
   saveAll();
+});
+// Langue commune à l'éditeur et à la table (« mtg-lang ») ; la table peut la changer
+function sharedLang() {
+  try {
+    const v = localStorage.getItem("mtg-lang");
+    return v === "fr" || v === "en" ? v : null;
+  } catch (e) {
+    return null;
+  }
+}
+function setEdLang(l) {
+  lang = l;
+  try {
+    localStorage.setItem("mtg-lang", l);
+  } catch (e) {}
+  render();
   hydrateFr();
+}
+window.addEventListener("storage", (e) => {
+  if (e.key === "mtg-lang" && sharedLang() && sharedLang() !== lang) {
+    lang = sharedLang();
+    render();
+    hydrateFr();
+  }
 });
 
 /* ================= init ================= */
@@ -154,7 +176,9 @@ async function hydrateActive() {
     decks = saved.decks;
     activeId = saved.activeId || decks[0].id;
     if (saved.lang) lang = saved.lang;
-  } else {
+  }
+  if (sharedLang()) lang = sharedLang();
+  if (!saved) {
     decks = [{ id: "d0", name: "Deck 1", groups: [], cards: [] }];
     activeId = "d0";
   }

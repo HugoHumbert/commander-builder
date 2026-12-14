@@ -414,7 +414,7 @@ function openCmdDmg(pid) {
             cmds.map((c) => {
               const n = (p.cmd || {})[c.id] || 0,
                 th = h("div", { class: "th" });
-              if (c.img) paintImg(th, c.img);
+              if (c.img) paintImg(th, faceImg(c));
               return h(
                 "div",
                 { class: "cdrow" },

@@ -232,6 +232,8 @@ function cloneOf(c, at) {
     vig: c.vig,
     loy: Core.faceLoy(c),
     img: c.side && c.img2 ? c.img2 : c.img,
+    oimg: (c.side && c.img2 ? c.oimg2 : c.oimg) || "",
+    fimg: (c.side && c.img2 ? c.fimg2 : c.fimg) || "",
     label: c.label,
     pt: c.side && c.pt2 != null ? c.pt2 : c.pt,
     tl: c.tl,

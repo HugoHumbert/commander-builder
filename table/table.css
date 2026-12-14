@@ -3199,6 +3199,23 @@ button.primary {
 #sbp .svol {
   padding-left: 0;
 }
+.slang {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 6px 8px;
+}
+.slang small {
+  display: block;
+  font-size: 11px;
+  color: var(--mute);
+}
+.slang select {
+  font-size: 12.5px;
+  padding: 3px 6px;
+  color: var(--ink);
+}
 .svol input {
   flex: 1;
   min-width: 0;

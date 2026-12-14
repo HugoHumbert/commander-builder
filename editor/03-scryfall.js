@@ -100,6 +100,9 @@ async function resolvePrintFr(it) {
     const r = await fetch("https://api.scryfall.com/cards/" + k + "/fr");
     if (r.ok) {
       const c = await r.json();
+      // sans scan (« Localized Image Not Available ») : l'image anglaise de l'édition
+      if (/^(placeholder|missing)$/.test(c.image_status || ""))
+        return (printFr[k] = null);
       return (printFr[k] = enImg(c) || null);
     }
   } catch (e) {}
@@ -139,9 +142,13 @@ async function searchOne(q) {
 }
 /* Noms et images FR : gardés dans le navigateur (seulement les réponses trouvées), et
          chargés en arrière-plan pour tout le deck actif, pas seulement au survol. */
-const FR_KEY = "mtg-cmdr-fr";
+const FR_KEY = "mtg-cmdr-fr",
+  // version des entrées : avant la 2, une image pouvait être un cadre vide de Scryfall
+  // (« Localized Image Not Available ») ; elles sont cherchées à nouveau
+  FR_V = 2;
 try {
-  Object.assign(frData, JSON.parse(localStorage.getItem(FR_KEY) || "{}"));
+  const o = JSON.parse(localStorage.getItem(FR_KEY) || "{}");
+  for (const k in o) if (o[k] && o[k].v === FR_V) frData[k] = o[k];
 } catch (e) {}
 function saveFr() {
   const o = {};
@@ -231,12 +238,14 @@ async function resolveFr(name) {
     return null;
   }
   const frOf = (fc) => ({
-    img:
-      (fc.image_uris && (fc.image_uris.normal || fc.image_uris.large)) ||
-      (fc.card_faces &&
-        fc.card_faces[0].image_uris &&
-        fc.card_faces[0].image_uris.normal) ||
-      null,
+    v: FR_V,
+    img: /^(placeholder|missing)$/.test(fc.image_status || "")
+      ? null
+      : (fc.image_uris && (fc.image_uris.normal || fc.image_uris.large)) ||
+        (fc.card_faces &&
+          fc.card_faces[0].image_uris &&
+          fc.card_faces[0].image_uris.normal) ||
+        null,
     name:
       fc.printed_name ||
       (fc.card_faces &&
@@ -246,19 +255,24 @@ async function resolveFr(name) {
           .join(" // ")) ||
       null,
   });
-  // 1) la même impression en français
+  // 1) la même impression en français (sans vraie image : on garde le nom)
+  let named = null;
   try {
     const r = await fetch(
       `https://api.scryfall.com/cards/${c.set}/${c.collector_number}/fr`,
     );
     if (r.ok) {
-      frData[k] = frOf(await r.json());
-      saveFr();
-      return frData[k];
+      const v = frOf(await r.json());
+      if (v.img) {
+        frData[k] = v;
+        saveFr();
+        return frData[k];
+      }
+      named = v;
     }
   } catch (e) {}
   // 2) sinon (édition jamais imprimée en français : decks Commander, Secret Lair,
-  //    promos…), la plus récente impression française de la carte
+  //    promos… ; ou sans scan), la plus récente impression française qui a une vraie image
   try {
     const r = await fetch(
       "https://api.scryfall.com/cards/search?unique=prints&order=released&dir=desc&q=" +
@@ -266,14 +280,18 @@ async function resolveFr(name) {
     );
     if (r.ok) {
       const j = await r.json();
-      const fc = (j.data || []).find((x) => x.lang === "fr");
-      if (fc) {
-        frData[k] = frOf(fc);
+      const frs = (j.data || []).filter((x) => x.lang === "fr").map(frOf),
+        v = frs.find((x) => x.img);
+      if (v) {
+        frData[k] = Object.assign(v, { name: v.name || (named || {}).name });
         saveFr();
         return frData[k];
       }
+      named = named || frs.find((x) => x.name) || null;
     }
   } catch (e) {}
-  frData[k] = null;
-  return null;
+  // nom français sans image : l'image anglaise reste
+  frData[k] = named && named.name ? named : null;
+  if (frData[k]) saveFr();
+  return frData[k];
 }

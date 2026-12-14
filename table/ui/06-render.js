@@ -158,8 +158,7 @@ function cardEl(c, o) {
   });
   if (hidden) paintBack(e, c.owner);
   else {
-    if (!paintImg(e, c.side && c.img2 ? c.img2 : c.img))
-      e.append(txtEl(c, o.bf));
+    if (!paintImg(e, faceImg(c, c.side && c.img2))) e.append(txtEl(c, o.bf));
     if (c.label) e.append(h("div", { class: "lbl" }, c.label));
     if (c.orig && o.bf)
       e.append(
@@ -322,7 +321,7 @@ function boardEl(p, mine) {
     const n = (p.cmd || {})[c.id] || 0,
       edit = canEditCmd(p.id, c),
       th = h("i", {});
-    if (c.img) paintImg(th, c.img);
+    if (c.img) paintImg(th, faceImg(c));
     return h(
       "span",
       {

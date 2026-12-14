@@ -155,6 +155,8 @@ $("#blayout").onchange = (e) => {
   render();
 };
 $("#btrim").onchange = (e) => setTrim(e.target.checked);
+$("#blang").value = appLang();
+$("#blang").onchange = (e) => setLang(e.target.value);
 $("#bauto").checked = autoTurn;
 $("#bauto").onchange = (e) => setAuto(e.target.checked);
 $("#bautodraw").checked = autoDraw;

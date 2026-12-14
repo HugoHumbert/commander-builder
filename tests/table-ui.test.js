@@ -94,16 +94,20 @@ describe("éditions françaises", () => {
       const q = u.searchParams.get("q") || "";
       if (u.pathname === "/cards/search" && /lang:fr/.test(q)) {
         w.frQueries.push(q);
-        const data = /Judith/.test(q)
-          ? [
-              {
-                name: JUDITH,
-                lang: "fr",
-                printed_name: "Judith, la diva du Fléau",
-                image_uris: { normal: "https://fr.test/judith.png" },
-              },
-            ]
-          : [];
+        const data = [
+          /Judith/.test(q) && {
+            name: JUDITH,
+            lang: "fr",
+            printed_name: "Judith, la diva du Fléau",
+            image_uris: { normal: "https://fr.test/judith.png" },
+          },
+          /Sol Ring/.test(q) && {
+            name: "Sol Ring",
+            lang: "fr",
+            printed_name: "Anneau solaire",
+            image_uris: { normal: "https://fr.test/sol.png" },
+          },
+        ].filter(Boolean);
         return {
           ok: data.length > 0,
           status: data.length ? 200 : 404,
@@ -113,38 +117,77 @@ describe("éditions françaises", () => {
       return base(url, o);
     };
   };
-  async function load(lang, local) {
-    const t = await open({ editor: FR_DECK(lang), setup: frSearch, local });
-    await t.host();
+  // o.ui : réglage commun « mtg-lang » (texte brut, comme l'écrit l'éditeur)
+  async function load(lang, local, o = {}) {
+    const t = await open({
+      editor: FR_DECK(lang),
+      setup(w) {
+        if (o.ui) w.localStorage.setItem("mtg-lang", o.ui);
+        frSearch(w);
+      },
+      local,
+      hub: o.hub,
+    });
+    if (o.join) await t.join(o.join);
+    else t.code = await t.host();
     await t.pickEditorDeck("Rakdos");
     await t.play();
     return t;
   }
+  // image affichée d'une carte sur la table (zone de commandement ou champ de bataille)
+  const shownBg = (t, id) =>
+    t.$(`.card[data-cid="${id}"]`).style.backgroundImage;
+  const toBf = (t, id) =>
+    t.act({
+      type: "move",
+      cid: id,
+      to: { pid: t.run("myId"), zone: "battlefield" },
+      x: 10,
+      y: 10,
+    });
 
   test("réglages de l'éditeur en français : la table montre les impressions françaises et leurs noms", async () => {
     const t = await load("fr", {
       // déjà trouvée par l'éditeur : réutilisée sans nouvelle requête
       "mtg-cmdr-fr": {
-        "lightning bolt": { img: "https://fr.test/foudre.png", name: "Foudre" },
+        "lightning bolt": {
+          img: "https://fr.test/foudre.png",
+          name: "Foudre",
+          v: 2,
+        },
       },
     });
     const judith = cardsNamed(t, JUDITH)[0],
       bolt = cardsNamed(t, "Lightning Bolt")[0],
       sol = cardsNamed(t, "Sol Ring")[0];
-    assert.equal(judith.img, "https://fr.test/judith.png");
+    // l'image anglaise est gardée, la française à côté : chacun voit sa langue
+    assert.match(judith.img, /^https:\/\/img\.test\//);
+    assert.equal(judith.fimg, "https://fr.test/judith.png");
+    assert.match(shownBg(t, judith.id), /fr\.test\/judith/);
     assert.equal(judith.fn, "Judith, la diva du Fléau");
-    assert.equal(bolt.img, "https://fr.test/foudre.png");
+    assert.equal(bolt.fimg, "https://fr.test/foudre.png");
     assert.equal(bolt.fn, "Foudre");
     assert.equal(
       sol.img,
       "https://ex.test/sol.png",
       "le proxy perso reste prioritaire",
     );
+    assert.equal(sol.fimg, "https://fr.test/sol.png", "carte originale en FR");
+    await toBf(t, sol.id);
+    await t.painted();
+    assert.match(shownBg(t, sol.id), /ex\.test\/sol/, "le proxy est montré");
     const qs = t.run("frQueries");
     assert.equal(qs.length, 1, "une seule recherche groupée");
-    assert.doesNotMatch(qs[0], /Lightning Bolt|Sol Ring/);
+    assert.doesNotMatch(qs[0], /Lightning Bolt/);
+    assert.match(
+      qs[0],
+      /Sol Ring/,
+      "un proxy cherche aussi sa carte originale",
+    );
     // pas de version française : l'image anglaise reste
-    assert.match(cardsNamed(t, "Mountain")[0].img, /^https:\/\/img\.test\//);
+    const mountain = cardsNamed(t, "Mountain")[0];
+    assert.equal(mountain.fimg, "");
+    assert.match(t.run(`faceImg(S.cards["${mountain.id}"])`), /img\.test/);
     // le journal parle de la carte par son nom français
     await t.act({
       type: "move",
@@ -163,15 +206,167 @@ describe("éditions françaises", () => {
       "cmdtable-fr": saved,
       "mtg-cmdr-fr": t.run('JSON.parse(localStorage["mtg-cmdr-fr"])'),
     });
-    assert.equal(cardsNamed(t2, JUDITH)[0].img, "https://fr.test/judith.png");
+    assert.equal(cardsNamed(t2, JUDITH)[0].fimg, "https://fr.test/judith.png");
     assert.equal(t2.run("frQueries").length, 0);
   });
 
-  test("réglages de l'éditeur en anglais : images anglaises, aucune recherche française", async () => {
+  test("en anglais : images et noms anglais, et le réglage « Langue des cartes » bascule en direct", async () => {
     const t = await load("en");
-    assert.doesNotMatch(cardsNamed(t, JUDITH)[0].img, /fr\.test/);
-    assert.equal(cardsNamed(t, JUDITH)[0].fn, "");
-    assert.equal(t.run("frQueries").length, 0);
+    const judith = cardsNamed(t, JUDITH)[0];
+    assert.equal(t.$("#blang").value, "en");
+    assert.match(shownBg(t, judith.id), /img\.test/);
+    assert.doesNotMatch(shownBg(t, judith.id), /fr\.test/);
+    // les données françaises sont quand même là, pour les joueurs en français
+    assert.equal(judith.fimg, "https://fr.test/judith.png");
+    await toBf(t, judith.id);
+    assert.match(t.run("S.log[S.log.length - 1].m"), /déplace Judith, the/);
+    // passage en français depuis les réglages de la table
+    const sel = t.$("#blang");
+    sel.value = "fr";
+    sel.dispatchEvent(new t.window.Event("change"));
+    await t.painted();
+    assert.equal(t.run('localStorage["mtg-lang"]'), "fr", "réglage commun");
+    assert.match(shownBg(t, judith.id), /fr\.test\/judith/);
+    assert.equal(
+      t.run(`Core.cardName(S.cards["${judith.id}"])`),
+      "Judith, la diva du Fléau",
+    );
+    // changé dans l'éditeur (autre onglet) : la table suit
+    t.run(
+      `localStorage["mtg-lang"] = "en", window.dispatchEvent(new StorageEvent("storage", { key: "mtg-lang" }))`,
+    );
+    await t.painted();
+    assert.equal(t.$("#blang").value, "en");
+    assert.doesNotMatch(shownBg(t, judith.id), /fr\.test/);
+  });
+
+  test("le réglage commun « mtg-lang » l'emporte sur l'ancienne langue de l'éditeur", async () => {
+    const t = await load("fr", {}, { ui: "en" });
+    assert.equal(t.run("appLang()"), "en");
+    assert.doesNotMatch(shownBg(t, cardsNamed(t, JUDITH)[0].id), /fr\.test/);
+  });
+
+  test("deux joueurs, deux langues : chacun voit les cartes de l'autre dans la sienne", async () => {
+    const hub = makeHub();
+    const fr = await load("fr", {}, { hub, ui: "fr" });
+    const en = await load("en", {}, { hub, ui: "en", join: fr.code });
+    await waitFor(() => Object.keys(fr.run("S.players")).length === 2);
+    await en.painted();
+    await fr.painted();
+    // Judith de l'hôte (français) vue par l'invité (anglais), et inversement
+    const hostJ = fr.run(
+      `S.players[myId].zones.command.find((id) => S.cards[id].cmd)`,
+    );
+    const guestJ = en.run(
+      `S.players[myId].zones.command.find((id) => S.cards[id].cmd)`,
+    );
+    assert.match(shownBg(fr, hostJ), /fr\.test/);
+    assert.doesNotMatch(shownBg(en, hostJ), /fr\.test/);
+    assert.match(shownBg(fr, guestJ), /fr\.test/);
+    assert.doesNotMatch(shownBg(en, guestJ), /fr\.test/);
+  });
+
+  test("régression : une impression française sans vraie image (« Localized Image Not Available ») n'est pas montrée", async () => {
+    const PH = "https://fr.test/placeholder.png";
+    const t = await open({
+      editor: {
+        ...editorDeck([
+          { name: JUDITH, cmd: true },
+          { name: "Fireball" },
+          { name: "Counterspell" },
+          { name: "Lightning Bolt" },
+          { name: "Mountain", qty: 10 },
+        ]),
+        lang: "fr",
+      },
+      local: {
+        // anciens caches, d'avant la vérification : leur image peut être un cadre vide
+        "cmdtable-fr": { judith: { img: PH, name: "Judith", t: Date.now() } },
+        "mtg-cmdr-fr": {
+          "lightning bolt": { img: PH, name: "Foudre" },
+        },
+      },
+      setup(w) {
+        const base = w.fetch;
+        w.frQueries = [];
+        const fr = (name, printed, img, status = "highres_scan") => ({
+          name,
+          lang: "fr",
+          printed_name: printed,
+          image_status: status,
+          image_uris: { normal: img },
+        });
+        w.fetch = async (url, o) => {
+          const u = new URL(url);
+          const q = u.searchParams.get("q") || "";
+          if (u.pathname === "/cards/search" && /lang:fr/.test(q)) {
+            w.frQueries.push(q);
+            // recherche groupée : une impression par carte ; unique=prints : toutes
+            const prints = u.searchParams.get("unique") === "prints";
+            const data = [
+              // la plus récente est un cadre vide, une plus ancienne a une vraie image
+              /Fireball/.test(q) &&
+                fr("Fireball", "Boule de feu", PH, "placeholder"),
+              prints &&
+                /Fireball/.test(q) &&
+                fr("Fireball", "Boule de feu", "https://fr.test/fireball.png"),
+              /Counterspell/.test(q) &&
+                fr("Counterspell", "Contresort", PH, "placeholder"),
+              /Judith/.test(q) &&
+                fr(JUDITH, "Judith, la diva du Fléau", "https://fr.test/j.png"),
+              /Lightning Bolt/.test(q) &&
+                fr("Lightning Bolt", "Foudre", PH, "missing"),
+            ].filter(Boolean);
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({ data }),
+            };
+          }
+          return base(url, o);
+        };
+      },
+    });
+    await t.host();
+    await t.pickEditorDeck("Rakdos");
+    await t.play();
+    const card = (n) => cardsNamed(t, n)[0];
+    assert.equal(card("Fireball").fimg, "https://fr.test/fireball.png");
+    assert.equal(card("Fireball").fn, "Boule de feu");
+    assert.equal(card("Counterspell").fimg, "", "seulement un cadre vide");
+    assert.equal(card("Counterspell").fn, "Contresort", "le nom reste traduit");
+    assert.equal(
+      card(JUDITH).fimg,
+      "https://fr.test/j.png",
+      "ancien cache revu",
+    );
+    assert.equal(card("Lightning Bolt").fimg, "", "ancien cache de l'éditeur");
+    assert.equal(card("Lightning Bolt").fn, "Foudre");
+    // mémorisé : rien n'est recherché au chargement suivant
+    const saved = t.run('JSON.parse(localStorage["cmdtable-fr"])');
+    assert.equal(saved.counterspell.name, "Contresort");
+  });
+
+  test("Alt sur un proxy en français : la carte originale est l'impression française", async () => {
+    const t = await load("fr", {}, { ui: "fr" });
+    const sol = cardsNamed(t, "Sol Ring")[0];
+    await toBf(t, sol.id);
+    await t.painted();
+    t.run(
+      `hover = document.querySelector('[data-cid="${sol.id}"]'), showPreview(hover)`,
+    );
+    assert.match(t.$("#preview").style.backgroundImage, /ex\.test\/sol/);
+    t.run(
+      `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Alt", altKey: true, bubbles: true }))`,
+    );
+    assert.match(t.$("#preview").style.backgroundImage, /fr\.test\/sol/);
+    assert.match(
+      t.$("#preview .pinfo").textContent,
+      /Carte originale : Anneau solaire/,
+    );
+    t.run(
+      `document.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt", bubbles: true }))`,
+    );
   });
 });
 
@@ -251,9 +446,13 @@ describe("decks de l'éditeur", () => {
     const bolt = cardsNamed(t, "Lightning Bolt")[0],
       sol = cardsNamed(t, "Sol Ring")[0];
     assert.match(bolt.img, /bolt-2x2/, "pas la Foudre d'une autre édition");
+    assert.equal(bolt.fimg, "", "pas la Foudre d'une autre édition");
     assert.equal(bolt.fn, "Foudre", "le nom reste traduit");
-    assert.match(sol.img, /sol-c21-fr/);
+    assert.match(sol.fimg, /sol-c21-fr/);
+    assert.match(sol.img, /c21/, "l'image anglaise de l'édition est gardée");
+    assert.doesNotMatch(sol.img, /-fr/);
     assert.equal(sol.fn, "Anneau solaire");
+    assert.match(t.run(`faceImg(S.cards["${sol.id}"])`), /sol-c21-fr/);
   });
 
   test("la fenêtre de deck s'ouvre à la création de la table et liste les decks de l'éditeur", async () => {
@@ -1793,6 +1992,114 @@ describe("plateau", () => {
       t.$("#preview .pinfo")?.textContent || "",
       /carte originale/,
     );
+  });
+
+  test("image montrée et carte originale : selon la face, le proxy et la langue", async () => {
+    const { t } = await seated();
+    const pick = (lang, c, back) =>
+      t.run(
+        `Core.opts.fr = ${lang === "fr"}, [faceImg(${JSON.stringify(c)}, ${back}), origImg(${JSON.stringify(c)}, ${back})]`,
+      );
+    const scry = { img: "https://en/r", img2: "https://en/v" },
+      fr = { fimg: "https://fr/r", fimg2: "https://fr/v" };
+    // carte sans proxy : la langue décide
+    assert.deepEqual(pick("en", { ...scry, ...fr }, false), [
+      "https://en/r",
+      "",
+    ]);
+    assert.deepEqual(pick("fr", { ...scry, ...fr }, false), [
+      "https://fr/r",
+      "",
+    ]);
+    assert.deepEqual(pick("fr", { ...scry, ...fr }, true), [
+      "https://fr/v",
+      "",
+    ]);
+    // pas d'impression française (ou ancienne partie) : l'image Scryfall
+    assert.deepEqual(pick("fr", scry, false), ["https://en/r", ""]);
+    // proxy au recto seulement : le proxy, puis l'original dans la langue ; le verso
+    // (Scryfall) suit la langue
+    const rectoPx = {
+      img: "p:recto",
+      img2: "https://en/v",
+      oimg: "https://en/r",
+      ...fr,
+    };
+    assert.deepEqual(pick("fr", rectoPx, false), ["p:recto", "https://fr/r"]);
+    assert.deepEqual(pick("en", rectoPx, false), ["p:recto", "https://en/r"]);
+    assert.deepEqual(pick("fr", rectoPx, true), ["https://fr/v", ""]);
+    // proxy au verso seulement
+    const versoPx = {
+      img: "https://en/r",
+      img2: "p:verso",
+      oimg2: "https://en/v",
+      ...fr,
+    };
+    assert.deepEqual(pick("fr", versoPx, true), ["p:verso", "https://fr/v"]);
+    assert.deepEqual(pick("en", versoPx, true), ["p:verso", "https://en/v"]);
+    assert.deepEqual(pick("fr", versoPx, false), ["https://fr/r", ""]);
+    // proxy dont l'original n'existe pas en français
+    assert.deepEqual(pick("fr", { img: "p:x", oimg: "https://en/r" }, false), [
+      "p:x",
+      "https://en/r",
+    ]);
+  });
+
+  test("Alt : rien pour une carte face cachée, et relâché d'office quand la fenêtre perd le focus", async () => {
+    const { t } = await seated();
+    const id = t.run(
+      `S.players[myId].zones.command.find((id) => S.cards[id].cmd)`,
+    );
+    await t.act({
+      type: "move",
+      cid: id,
+      to: { pid: t.run("myId"), zone: "battlefield" },
+      x: 10,
+      y: 10,
+    });
+    await t.act({ type: "face", cid: id });
+    await t.painted();
+    const el = t.$(`.bf .card[data-cid="${id}"]`),
+      pv = t.$("#preview");
+    t.run(`hover = document.querySelector('.bf .card[data-cid="${id}"]')`);
+    t.run(`showPreview(hover)`);
+    const key = (type) =>
+      t.run(
+        `document.dispatchEvent(new KeyboardEvent("${type}", { key: "Alt", bubbles: true }))`,
+      );
+    key("keydown");
+    if (pv.style.display === "block")
+      assert.doesNotMatch(
+        t.$("#preview .pinfo")?.textContent || "",
+        /originale/,
+        "face cachée : pas de carte originale",
+      );
+    key("keyup");
+    // face visible : Alt, puis la fenêtre perd le focus (Alt + Tab) sans keyup
+    await t.act({ type: "face", cid: id });
+    await t.painted();
+    t.run(
+      `hover = document.querySelector('.bf .card[data-cid="${id}"]'), showPreview(hover)`,
+    );
+    const proxyBg = pv.style.backgroundImage;
+    key("keydown");
+    assert.notEqual(pv.style.backgroundImage, proxyBg);
+    t.run(`window.dispatchEvent(new Event("blur"))`);
+    assert.equal(pv.style.backgroundImage, proxyBg, "Alt relâché au blur");
+    assert.equal(t.run("origKey"), false);
+    assert.ok(el);
+  });
+
+  test("créer une copie (jeton) d'un proxy garde sa carte originale et son impression française", async () => {
+    const { t } = await seated();
+    const id = t.run(
+      `S.players[myId].zones.command.find((id) => S.cards[id].cmd)`,
+    );
+    t.run(`S.cards["${id}"].fimg = "https://fr.test/judith.png"`);
+    const tok = t.run(`cloneOf(S.cards["${id}"], { x: 5, y: 5 })`);
+    assert.equal(tok.oimg, t.run(`S.cards["${id}"].oimg`));
+    assert.match(tok.oimg, /^https:/);
+    assert.equal(tok.fimg, "https://fr.test/judith.png");
   });
 
   test("loupe : maintenir Z grossit la partie de la carte sous la souris", async () => {

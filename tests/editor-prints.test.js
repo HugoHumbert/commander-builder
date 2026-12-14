@@ -101,3 +101,29 @@ test("édition choisie, éditeur en français : aperçu de la version française
   });
   app.close();
 });
+
+test("régression : édition choisie dont la version française est un cadre vide : son image anglaise", async () => {
+  const app = await openApp({
+    stored: deckState([{ name: "Sol Ring", set: "c21", cn: "263" }]),
+    setup(w) {
+      const base = w.fetch;
+      w.fetch = async (url, o) => {
+        const u = new URL(url);
+        if (u.pathname === "/cards/c21/263/fr")
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              lang: "fr",
+              image_status: "placeholder",
+              image_uris: { normal: "https://img.test/placeholder.jpg" },
+            }),
+          };
+        return base(url, o);
+      };
+    },
+  });
+  const img = await app.run("resolvePrintFr(active().cards[0])");
+  assert.equal(img, null, "pas de cadre vide : l'image anglaise de C21 reste");
+  app.close();
+});
