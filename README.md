@@ -14,6 +14,7 @@ Aucune installation, aucun build, aucun serveur : de simples pages HTML. Ouvre `
 - **Nom de variante éditable** par carte (ex. `Judith, the Scourge Diva` → « Dame Papillon »).
 - **Statut de proxy** par carte : pastille cliquable **gris (à faire) → jaune (en cours) → vert (fait)**.
 - **Image du proxy** par carte : bouton 🖼, ou **glisser-déposer** une image directement sur la ligne de la carte. Les images de ton ordinateur sont lues dans tes **dossiers de proxys 📁**, sans être envoyées nulle part (voir plus bas). On peut aussi coller un lien web. Miniature + aperçu au survol.
+- **Plusieurs images pour une même carte** (ex. des marais aux illustrations différentes) : sur une ligne d'au moins 2 copies, le bouton ⧉ à droite de la variante passe une copie sur une **nouvelle ligne** du même nom, juste en dessous, avec sa propre variante, sa propre image de proxy et son propre statut. Les + / − de chaque ligne répartissent ensuite les copies. La légalité compte toutes les lignes d'une carte ensemble, et la table charge chaque ligne avec son image.
 - **Dos des cartes** du deck : bouton à côté de 📁 dans la barre du deck, même fenêtre que l'image d'un proxy (fichier d'un dossier de proxys ou lien web). Sur la table de jeu, ce dos s'affiche sur ta pioche, tes cartes face cachée et ta main vue par les adversaires.
 - **Jetons perso** du deck : bouton 🪙 à côté du dos des cartes. Chaque jeton a un nom, un type (ex. « Créature — Loup »), une force / endurance et une image choisie comme celle d'un proxy (fichier d'un dossier de proxys, lien, ou glisser-déposer). À la table, ils apparaissent en premier dans « Créer un jeton » ; sans image, le jeton s'affiche en carte texte. Un jeton peut être **recto verso** (ex. le proxy de _L'Anneau vous tente_) : nomme-le « L'Anneau // L'Anneau vous tente » et donne une image à chaque face (onglets Recto / Verso de la fenêtre d'image) ; à la table, il se transforme comme une carte double face. Ils suivent le deck : copie, export et import JSON.
 - **Commandant** : désigne une carte comme commandant (couronne ♛) ; groupe dédié en tête de liste.
@@ -58,9 +59,9 @@ Passe le groupement sur **Custom** → une barre apparaît avec **☷ Gérer les
 
 **Export** (bouton ↓) — au choix :
 
-- **Texte** (`1 Nom`, universel).
-- **Texte + variantes** (`1 Nom  //  Variante`).
-- **Archidekt** (`1x Nom (SET) 123 [Catégorie]`).
+- **Texte** (`1 Nom`, universel ; les lignes d'une même carte n'en font qu'une).
+- **Texte + variantes** (`1 Nom  //  Variante` ; une ligne par variante, réimportée telle quelle).
+- **Archidekt** (`1x Nom (SET) 123 [Catégorie]`). Archidekt ne connaît pas les proxys : les lignes d'une même carte qui ne diffèrent que par l'image ou la variante sont regroupées (« 12x Swamp ») ; une ligne d'une **autre édition** reste à part (Archidekt sait garder plusieurs éditions d'une même carte).
 - **JSON** (conserve **tout** : noms de variantes, groupes et ordre des groupes, statut de proxy, commandant).
 
 Copie dans le presse-papier ou enregistre un fichier `.txt` / `.json`.

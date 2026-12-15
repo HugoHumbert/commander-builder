@@ -208,12 +208,15 @@ function rowEl(it) {
   r.innerHTML = `<span class="qty"><button>−</button><span class="n">${it.qty}</span><button>+</button></span>
     <span class="mana">${c ? renderMana(manaOf(c)) : ""}</span>
     <span class="cname"><button class="crown ${it.cmd ? "on" : ""}" title="${esc(t("markCmd"))}">♛</button>${it.comp || isCompanion(c) ? `<button class="crown comp ${it.comp ? "on" : ""}" title="${esc(t("markComp"))}">◈</button>` : ""}<span class="nm ${off ? "bad" : ""} ${frPending(it.name) ? "tr" : ""}" data-has="${image ? 1 : 0}" data-k="${escAttr(normName(it.name))}">${esc(displayName(it))}${dfc}</span></span>
-    <span class="vwrap"><input value="${escAttr(it.variant || "")}" placeholder="${esc(t("variantPh"))}">${groupSel}</span>
+    <span class="vwrap"><input value="${escAttr(it.variant || "")}" placeholder="${esc(t("variantPh"))}"><button class="split" title="${esc(t("splitTip"))}" ${it.qty > 1 && !it.cmd && !it.comp ? "" : "hidden"}>⧉</button>${groupSel}</span>
     <button class="rm">✕</button>
     <button class="stbox ${it.status || "todo"}" title="${esc(statusTip(it.status || "todo"))}"></button>
     <label class="foil" title="Foil"><input type="checkbox" ${it.foil ? "checked" : ""}></label>
     <button class="pimg ${it.proxyImg2 ? "two" : ""}" title="${esc(t("imgTip"))}">🖼</button>`;
-  const [minus, plus] = r.querySelectorAll(".qty button");
+  const [minus, plus] = r.querySelectorAll(".qty button"),
+    split = r.querySelector(".split");
+  const paintSplit = () =>
+    (split.hidden = !(it.qty > 1 && !it.cmd && !it.comp));
   minus.onclick = () => {
     it.qty--;
     if (it.qty <= 0) {
@@ -221,6 +224,7 @@ function rowEl(it) {
       render();
     } else {
       r.querySelector(".n").textContent = it.qty;
+      paintSplit();
       updateStats();
       renderDeckSel();
     }
@@ -229,9 +233,14 @@ function rowEl(it) {
   plus.onclick = () => {
     it.qty++;
     r.querySelector(".n").textContent = it.qty;
+    paintSplit();
     updateStats();
     renderDeckSel();
     saveAll();
+  };
+  split.onclick = (e) => {
+    e.stopPropagation();
+    splitCopy(it);
   };
   r.querySelector(".rm").onclick = () => {
     pushUndo();
@@ -342,6 +351,30 @@ function rowEl(it) {
   }
   return r;
 }
+// Une copie passe sur une nouvelle ligne du même nom, juste en dessous, avec sa propre
+// variante, son propre proxy et son statut (ex. plusieurs marais aux images différentes).
+function splitCopy(it) {
+  if (!(it.qty > 1)) return;
+  pushUndo();
+  const d = active();
+  it.qty--;
+  const n = {
+    name: it.name,
+    qty: 1,
+    variant: "",
+    group: it.group || "",
+    cmd: false,
+    comp: false,
+    status: "todo",
+    foil: !!it.foil,
+    proxyImg: "",
+  };
+  if (it.set && it.cn) Object.assign(n, { set: it.set, cn: it.cn });
+  d.cards.splice(d.cards.indexOf(it) + 1, 0, n);
+  render();
+  saveAll();
+  toast(t("tSplit")(displayName(it)));
+}
 function renderDeckSel() {
   const sel = $("#deckSel");
   sel.innerHTML = "";
@@ -427,14 +460,20 @@ function legalityIssues() {
   if (comps.length > 1 || comps.some((i) => i.qty > 1))
     issues.push(t("legComp"));
   const ident = commanderIdentity();
+  // une carte peut tenir sur plusieurs lignes (proxys différents) : on compte par nom
+  const per = new Map();
   for (const it of d.cards) {
+    const k = normName(it.name),
+      p = per.get(k) || { it, n: 0 };
+    if (!it.cmd) p.n += it.qty;
+    per.set(k, p);
+  }
+  for (const { it, n } of per.values()) {
     const c = cardOf(it.name);
     if (!c) continue;
     const mx = maxCopies(c);
-    if (it.qty > mx && !it.cmd)
-      issues.push(
-        t("legDup")(displayName(it), it.qty, mx === Infinity ? "∞" : mx),
-      );
+    if (n > mx)
+      issues.push(t("legDup")(displayName(it), n, mx === Infinity ? "∞" : mx));
     if (cmds.length && (c.color_identity || []).some((x) => !ident.has(x)))
       issues.push(t("legColor")(displayName(it)));
   }

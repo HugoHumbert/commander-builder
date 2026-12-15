@@ -614,6 +614,27 @@ main {
   outline: none;
   border-color: var(--red);
 }
+/* séparer une copie sur une nouvelle ligne : discret, plus visible au survol de la ligne */
+.vwrap .split {
+  flex: none;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 1;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.vwrap .split[hidden] {
+  display: none;
+}
+.row:hover .vwrap .split {
+  color: var(--ink);
+}
+.vwrap .split:hover {
+  border-color: var(--red);
+}
 .vwrap select {
   background: var(--panel2);
   color: var(--ink);

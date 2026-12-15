@@ -333,6 +333,12 @@ const PRINTS = [
     collector_number: "263",
     image_uris: img("sol-c21"),
   },
+  {
+    ...CARDS.find((c) => c.name === "Mountain"),
+    set: "dmu",
+    collector_number: "269",
+    image_uris: img("mountain-dmu"),
+  },
 ];
 
 module.exports = { CARDS, TOKENS, PRINTS };

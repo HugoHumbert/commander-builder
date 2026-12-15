@@ -197,21 +197,32 @@ document.addEventListener("keydown", (e) => {
     quickSave();
   }
 });
+// Lignes regroupées par clé (une carte sur plusieurs lignes, proxys différents) :
+// la première garde sa place, les quantités s'additionnent.
+function mergeLines(items, keyOf) {
+  const m = new Map();
+  for (const i of items) {
+    const k = keyOf(i),
+      p = m.get(k);
+    if (p) p.qty += i.qty;
+    else m.set(k, { it: i, qty: i.qty });
+  }
+  return [...m.values()];
+}
 function exportPlain() {
   const d = active();
   const cmd = d.cards.filter((i) => i.cmd),
     comp = d.cards.filter((i) => i.comp && !i.cmd),
     rest = d.cards.filter((i) => !i.cmd && !i.comp);
+  const ls = (a) =>
+    mergeLines(a, (i) => normName(i.name))
+      .map((x) => `${x.qty} ${x.it.name}`)
+      .join("\n");
   let out = "";
-  if (cmd.length)
-    out += "Commander\n" + cmd.map((i) => `${i.qty} ${i.name}`).join("\n");
-  if (comp.length)
-    out +=
-      (out ? "\n\n" : "") +
-      "Companion\n" +
-      comp.map((i) => `${i.qty} ${i.name}`).join("\n");
+  if (cmd.length) out += "Commander\n" + ls(cmd);
+  if (comp.length) out += (out ? "\n\n" : "") + "Companion\n" + ls(comp);
   if (out) out += "\n\nDeck\n";
-  out += rest.map((i) => `${i.qty} ${i.name}`).join("\n");
+  out += ls(rest);
   return out;
 }
 function exportVariant() {
@@ -235,25 +246,28 @@ function exportJSON() {
     2,
   );
 }
+// Archidekt ne connaît pas les proxys : les lignes d'une même carte qui ne diffèrent que
+// par le proxy ou la variante n'en font qu'une ; une autre édition reste à part.
 function exportArchidekt() {
-  return active()
-    .cards.map((it) => {
-      const c = printOf(it);
-      let s = `${it.qty}x ${it.name}`;
-      if (c && c.set && c.collector_number)
-        s += ` (${String(c.set).toUpperCase()}) ${c.collector_number}`;
-      const cat = it.cmd
-        ? "Commander"
-        : it.comp
-          ? "Companion"
-          : c
-            ? primType(c) === "Other"
-              ? "Deck"
-              : primType(c)
-            : "Deck";
-      if (it.foil) s += " *F*";
-      return s + ` [${cat}]`;
-    })
+  const line = (it) => {
+    const c = printOf(it);
+    let s = "";
+    if (c && c.set && c.collector_number)
+      s += ` (${String(c.set).toUpperCase()}) ${c.collector_number}`;
+    const cat = it.cmd
+      ? "Commander"
+      : it.comp
+        ? "Companion"
+        : c
+          ? primType(c) === "Other"
+            ? "Deck"
+            : primType(c)
+          : "Deck";
+    if (it.foil) s += " *F*";
+    return `${it.name}${s} [${cat}]`;
+  };
+  return mergeLines(active().cards, line)
+    .map((x) => `${x.qty}x ${line(x.it)}`)
     .join("\n");
 }
 function download(fn, txt) {
@@ -424,7 +438,35 @@ function mergeInto(d, cards, groups, back, mode, tokens) {
     has = {};
   ["cmd", "comp", "foil"].forEach((k) => (has[k] = cards.some((c) => c[k])));
   let added = 0;
+  const impN = {};
+  for (const c of cards)
+    impN[normName(c.name)] = (impN[normName(c.name)] || 0) + 1;
   for (const c of cards) {
+    // une seule ligne importée pour une carte séparée en plusieurs lignes (proxys
+    // différents) : on compare au total de ses lignes, qui restent toutes
+    const sibs = d.cards.filter(
+      (o) => !keep.has(o) && normName(o.name) === normName(c.name),
+    );
+    if (impN[normName(c.name)] === 1 && sibs.length > 1) {
+      sibs.forEach((o) => keep.add(o));
+      const sum = sibs.reduce((s, o) => s + o.qty, 0);
+      if (c.qty > sum) {
+        sibs[0].qty += c.qty - sum;
+        added += c.qty - sum;
+      } else if (rep && c.qty < sum) {
+        // on retire d'abord sur la dernière ligne ; une ligne vidée disparaît
+        let over = sum - c.qty;
+        for (let i = sibs.length - 1; i >= 0 && over > 0; i--) {
+          const k = Math.min(over, sibs[i].qty - (i === 0 ? 1 : 0));
+          sibs[i].qty -= k;
+          over -= k;
+          if (!sibs[i].qty) keep.delete(sibs[i]);
+        }
+      }
+      if (rep && has.foil) sibs.forEach((o) => (o.foil = c.foil));
+      else if (c.foil) sibs.forEach((o) => (o.foil = true));
+      continue;
+    }
     const old = d.cards.find(
       (o) => !keep.has(o) && normName(o.name) === normName(c.name),
     );

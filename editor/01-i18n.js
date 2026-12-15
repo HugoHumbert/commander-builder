@@ -206,6 +206,10 @@ const T = {
     trProg: (a, b) => `Traduction ${a} / ${b}`,
     trTip: "Noms et images des cartes en français, chargés depuis Scryfall",
     tPlus: (n) => `+1 ${n}`,
+    tSplit: (n) =>
+      `Une copie de ${n} sur une nouvelle ligne : choisis son image et sa variante`,
+    splitTip:
+      "Séparer une copie sur une nouvelle ligne, pour lui donner une autre image de proxy (ex. plusieurs marais différents)",
     tDeckCreated: "Deck créé",
     tDeckDup: "Deck dupliqué",
     tDeckDel: "Deck supprimé",
@@ -396,6 +400,10 @@ const T = {
     trProg: (a, b) => `Translating ${a} / ${b}`,
     trTip: "French card names and images, loaded from Scryfall",
     tPlus: (n) => `+1 ${n}`,
+    tSplit: (n) =>
+      `One copy of ${n} moved to a new line: pick its image and variant`,
+    splitTip:
+      "Move one copy to a new line, to give it a different proxy image (e.g. several different Swamps)",
     tDeckCreated: "Deck created",
     tDeckDup: "Deck duplicated",
     tDeckDel: "Deck deleted",

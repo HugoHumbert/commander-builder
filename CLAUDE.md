@@ -50,6 +50,7 @@ Pour vérifier la syntaxe d'un script : `node --check table/ui/06-render.js` ; `
 - Interface **bilingue** : chaque texte visible passe par `t("clé")`. Toute nouvelle clé doit être ajoutée dans **`T.fr` et `T.en`**. Les textes statiques du HTML sont posés dans `applyStaticI18n()`.
 - Les commentaires du code sont en **français**, et rares.
 - État : `decks[]`, `activeId`, `lang`. Un deck a la forme `{ id, name, groups[], cards[] }`. Une carte a la forme `{ name, qty, variant, group, cmd, status: todo|wip|done, foil, proxyImg, proxyImg2? }`. `proxyImg2` (facultatif) est le proxy du verso d'une carte double face, choisi dans l'onglet « Verso » de la fenêtre image (`imgSide`, `imgRefs`).
+- Une carte peut tenir sur **plusieurs lignes du même nom** (proxys différents, ex. terrains de base) : bouton `.split` (⧉, à partir de 2 copies) → `splitCopy(it)`, nouvelle ligne juste en dessous. Ne jamais supposer une ligne par nom : `legalityIssues` additionne par `normName`, `exportPlain` et `exportArchidekt` regroupent par `mergeLines` (Archidekt : même nom, même édition, même foil, même catégorie), `mergeInto` compare une ligne importée seule au total des lignes du deck (ajout : la différence va sur la première ; remplacement : on retire d'abord sur la dernière). `addCard` augmente la première ligne trouvée.
 - `proxyImg` peut prendre trois formes :
   - `lib:<dossier>/<chemin relatif>` : fichier d'un dossier de proxys ;
   - `https://…` : image web ;
