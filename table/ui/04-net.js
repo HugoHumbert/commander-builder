@@ -407,7 +407,8 @@ function enterApp() {
     }
   }
 }
-function backToLobby() {
+// view = false : la page s'en va (⌂), la table reste affichée jusqu'au départ.
+function backToLobby(view = true) {
   beat(true);
   left = true;
   clearTimeout(retryT);
@@ -436,10 +437,18 @@ function backToLobby() {
   try {
     history.replaceState(null, "", location.pathname + location.search);
   } catch (e) {}
+  if (view) showLobby();
+  else showResume();
+}
+function showLobby() {
   $("#app").hidden = true;
   $("#lobby").hidden = false;
   showResume();
 }
+// Retour par « Précédent » sur une page gardée en cache après ⌂.
+addEventListener("pageshow", (e) => {
+  if (e.persisted && left && !$("#app").hidden) showLobby();
+});
 async function leaveTable() {
   if (
     !(await confirmBox(
@@ -471,7 +480,7 @@ const PAUSE_TXT = "Table en pause : l'hôte va revenir…";
 function forgetBack() {
   store("cmdtable-back", null);
 }
-function pauseTable() {
+function pauseTable(view = true) {
   if (isHost) {
     saveHost();
     bcast({ t: "pause" });
@@ -482,11 +491,11 @@ function pauseTable() {
         hostConn.send({ t: "bye" });
       } catch (e) {}
   }
-  backToLobby();
+  backToLobby(view);
 }
 function goHome(e) {
   e.preventDefault();
-  if (!$("#app").hidden) pauseTable();
+  if (!$("#app").hidden) pauseTable(false);
   setTimeout(() => nav("index.html"), 300);
 }
 function nav(url) {

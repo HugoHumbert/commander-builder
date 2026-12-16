@@ -3343,6 +3343,29 @@ describe("multijoueur", () => {
     );
   });
 
+  test("régression : ⌂ ne montre pas l'accueil de la table avant de partir vers l'accueil du site", async () => {
+    const hub = makeHub();
+    const { t: host, code } = await seated({ hub });
+    const guest = await guestOf(hub, code);
+    await waitFor(() => host.run("S.order.length") === 2);
+    for (const t of [guest, host]) {
+      t.run("nav = (u) => (window.went = u)");
+      t.$("#bhome").click();
+      assert.ok(t.$("#lobby").hidden, "accueil de la table caché");
+      assert.ok(!t.$("#app").hidden, "la table reste affichée");
+      await waitFor(() => t.run("window.went") === "index.html", {
+        msg: "navigation",
+      });
+      assert.ok(t.$("#lobby").hidden, "toujours caché au départ");
+      // page reprise du cache par « Précédent » : l'accueil de la table revient
+      const ev = new t.window.Event("pageshow");
+      ev.persisted = true;
+      t.window.dispatchEvent(ev);
+      assert.ok(!t.$("#lobby").hidden, "accueil de la table au retour");
+      assert.ok(t.$("#app").hidden);
+    }
+  });
+
   test("⌂ chez un invité : il garde son plateau et peut revenir d'un clic", async () => {
     const hub = makeHub();
     const { t: host, code } = await seated({ hub });
